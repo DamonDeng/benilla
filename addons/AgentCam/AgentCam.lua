@@ -2,24 +2,15 @@
 -- named ones are on the panel and in the auto director's rotation).
 -- Lua 5.0 / 1.12 API (no `#`, no string.gmatch, scripts use `this` / `arg1`).
 --
--- View modes (what clicking an agent does):
---   view   : target the agent (.appear first if not nearby), then .gm setview   (its eyes)
---   follow : keep your invisible body beside it with repeated .appear          (your camera)
---   watch  : .watch <name>                                                     (server fallback)
--- Also: right-click an agent = teleport only, /ac go <name> = teleport to any player,
+-- Clicking an agent watches it with the server's .watch: the camera follows it, across maps and
+-- into instances, without moving your body on the same map (cmangos-agentic SpectatorMgr).
+-- Also: the row's teleport icon, /ac go <name> = teleport to any player,
 -- auto director (cycle agents), far camera, invisibility toggle, screenshot, info overlay.
 
 local DEFAULT_NAMES = {} -- fill in your agents in /ac config (names are saved per account)
 local MAX_AGENTS = 20
 local DEFAULT_ON = 4 -- slots ticked on a fresh install
-local MODES = { "view", "follow", "watch" }
-local RETRY_INTERVAL = 0.5 -- seconds between target attempts after .appear
-local RETRY_MAX = 12 -- give up after ~6 s
-local FOLLOW_CHECK = 2.5 -- follow leash period (> APPEAR_DEBOUNCE)
-local LEASH_RANGE = 3 -- CheckInteractDistance index 3 = ~10 yd: closer than this, stay put
 local APPEAR_DEBOUNCE = 2 -- seconds; see Appear
-local VIEW_SETTLE = 1.0 -- seconds after .appear before .gm setview, so the destination is loaded
-local FOLLOW_RANGE = 4 -- CheckInteractDistance index 4 = ~28 yd (the follow range)
 
 BINDING_HEADER_AGENTCAM = "AgentCam"
 BINDING_NAME_AGENTCAM_1 = "View agent 1 (panel order)"
@@ -30,7 +21,6 @@ BINDING_NAME_AGENTCAM_5 = "View agent 5 (panel order)"
 BINDING_NAME_AGENTCAM_NEXT = "View next agent"
 BINDING_NAME_AGENTCAM_PREV = "View previous agent"
 BINDING_NAME_AGENTCAM_RESET = "Back to my own view"
-BINDING_NAME_AGENTCAM_MODE = "Cycle mode (view / follow / watch)"
 BINDING_NAME_AGENTCAM_AUTO = "Toggle auto director"
 BINDING_NAME_AGENTCAM_GOTARGET = "Teleport to target player"
 BINDING_NAME_AGENTCAM_CAM = "Toggle far camera"
@@ -41,10 +31,8 @@ BINDING_NAME_AGENTCAM_OBS = "Toggle the observe panel"
 
 local db -- AgentCamDB after load
 local current -- slot (1..MAX_AGENTS) of the agent being viewed, or nil
-local active -- what is engaged on the server/client: "view" | "watch" | "follow" | nil
-local pending -- { index, name, action, elapsed, tries } while waiting for .appear to land
-local following -- { index, name, elapsed, lastAppear } while in follow mode
-local keeping -- { name, mode, elapsed, resetIn } while viewing or watching: keeps the body near
+local active -- "watch" while a .watch is engaged, else nil
+local watchRetry -- { name, tries, dueAt }: the last .watch sent, retried while the view settles
 local invisible -- nil = not yet set this session
 local gmOn -- nil = unknown (taken as on: the spectator logs in with GM mode on)
 local autoElapsed = 0
@@ -78,7 +66,7 @@ end
 
 -- Team view (/ac team): the panel lists another player's group instead of the ticked agents.
 -- Its rows are virtual slots TEAM_BASE + n over team.members, so the slot-based code (current,
--- pending, the keys) works unchanged; NameOf reads either kind.
+-- the keys) works unchanged; NameOf reads either kind.
 local TEAM_BASE = 100
 local team -- nil, or { lead = name, members = { names } }
 
@@ -106,17 +94,6 @@ end
 -- The slot behind panel position n, or nil.
 local function NthActive(n)
 	return ActiveSlots()[n]
-end
-
--- Target `name` exactly; true when the target is now that unit.
-local function TryTarget(name)
-	if Lower(UnitName("target")) == Lower(name) then return true end
-	TargetByName(name, true)
-	return Lower(UnitName("target")) == Lower(name)
-end
-
-local function InFollowRange()
-	return UnitExists("target") and CheckInteractDistance("target", FOLLOW_RANGE)
 end
 
 -- One .appear per name per APPEAR_DEBOUNCE seconds. Two back-to-back teleports to the same spot
@@ -152,8 +129,7 @@ local function UpdateButtons()
 	frame.autoButton:SetOn(db.auto)
 	frame.camButton:SetOn(db.farCam)
 	frame.gmButton:SetOn(gmOn ~= false and invisible == true)
-	local status = "click name: " .. db.mode
-	if following then status = status .. " | following" end
+	local status = (current and active == "watch") and ("watching " .. (NameOf(current) or "?")) or "click a name to watch"
 	frame.statusBase = status
 	frame.statusText:SetText(status)
 	UpdateAutoText(true)
@@ -164,75 +140,30 @@ end
 
 -- Undo whatever is engaged, so the next action starts from your own body and camera.
 local function Release()
-	pending = nil
-	if active == "view" then
-		Cmd(".gm resetview")
-	elseif active == "watch" then
-		Cmd(".unwatch")
-	end
-	following = nil
-	keeping = nil
+	if active == "watch" then Cmd(".unwatch") end
+	watchRetry = nil
 	active = nil
 end
 
-local function StartView(i, name)
-	Cmd(".gm setview")
-	active, current, pending = "view", i, nil
-	keeping = { name = name, mode = "view", elapsed = 0 }
-	UpdateButtons()
-	Print("viewing " .. name)
-end
-
--- Follow is a leash, not the client's /follow: GM mode re-templates you to faction 35, which
--- cannot cooperate with the agents, so FollowByName is refused (ERR_INVALID_FOLLOW_TARGET).
--- Every FOLLOW_CHECK seconds, when the agent is more than ~10 yd away, .appear beside it again.
--- Each hop is a few yards (< 30), so the client does not freeze to reload; the camera stays yours.
-local function StartFollow(i, name)
-	active, current, pending = "follow", i, nil
-	following = { index = i, name = name, elapsed = 0 }
-	UpdateButtons()
-	Print("following " .. name .. " (free camera; click Me to stop)")
-end
-
--- Engage agent slot `i` in `mode` (view / follow / watch), or the default mode when nil.
-function AgentCam_Switch(i, mode)
+-- Watch agent slot `i` with the server's .watch. On the same map the camera follows the agent
+-- without moving your body; across maps or into an instance the server brings your invisible
+-- body along (SpectatorMgr), so nothing needs keeping up here. From one watched agent to the
+-- next, .watch alone: no .unwatch in between.
+function AgentCam_Switch(i)
 	if Off() then return end
-	mode = mode or db.mode
 	local name = NameOf(i)
 	if not name or name == "" then
 		Print("slot " .. i .. " has no name; set it in /ac config")
 		return
 	end
 	if AgentCamObs_Toggle then AgentCamObs_Toggle("auto") end -- the observe panel follows this agent
-	if pending and pending.index == i and pending.action == mode then return end -- on its way there
-	Release()
 	EnsureInvisible()
 	autoElapsed = 0
-	if mode == "watch" then
-		Cmd(".watch " .. name)
-		active, current = "watch", i
-		keeping = { name = name, mode = "watch", elapsed = 0 }
-		UpdateButtons()
-		Print("watching " .. name)
-	elseif mode == "follow" then
-		if TryTarget(name) and InFollowRange() then
-			StartFollow(i, name)
-		else
-			Appear(name)
-			pending = { index = i, name = name, action = "follow", elapsed = 0, tries = 0 }
-			UpdateButtons()
-		end
-	else
-		-- Only when it is next to your body: the client can hold a stale copy of a unit thousands
-		-- of yards away, and viewing it from here shows a world that was never streamed in.
-		if TryTarget(name) and InFollowRange() then
-			StartView(i, name)
-		else
-			Appear(name)
-			pending = { index = i, name = name, action = "view", elapsed = 0, tries = 0 }
-			UpdateButtons()
-		end
-	end
+	watchRetry = { name = name, tries = 0 }
+	Cmd(".watch " .. name)
+	active, current = "watch", i
+	UpdateButtons()
+	Print("watching " .. name)
 end
 
 -- The slot `step` places after the current one in the panel order, or nil with nothing ticked.
@@ -240,7 +171,7 @@ local function StepSlot(step)
 	local list = ActiveSlots()
 	local n = table.getn(list)
 	if n == 0 then return nil end
-	local at = (pending and pending.index) or current -- an agent being reached counts as current
+	local at = current
 	local pos = 0
 	for k = 1, n do
 		if list[k] == at then pos = k end
@@ -270,9 +201,9 @@ function AgentCam_SwitchNth(n)
 	AgentCam_Switch(slot)
 end
 
--- current slot, engaged action, and the pending .appear's action and tries (for /ac state, tests).
+-- current slot and what is engaged (for tests).
 function AgentCam_State()
-	return current, active, pending and pending.action, pending and pending.tries
+	return current, active
 end
 
 function AgentCam_Reset()
@@ -283,37 +214,13 @@ function AgentCam_Reset()
 	Print("back to my own view")
 end
 
-function AgentCam_SetMode(m)
-	if Off() then return end
-	if m == "gm" then m = "view" end
-	if m ~= "view" and m ~= "follow" and m ~= "watch" then
-		Print("modes: view, follow, watch (now " .. db.mode .. ")")
-		return
-	end
-	db.mode = m -- the default for a name click; the row icons pick their own
-	Print("clicking a name now does: " .. m)
-	UpdateButtons()
-end
-
-function AgentCam_CycleMode()
-	if Off() then return end
-	for k = 1, 3 do
-		if MODES[k] == db.mode then
-			AgentCam_SetMode(MODES[math.mod(k, 3) + 1])
-			return
-		end
-	end
-	AgentCam_SetMode("view")
-end
-
 ------------------------------------------------------------------------------- teleport
 
--- Teleport your body beside agent slot `i` (no view change unless a follow is running).
+-- Teleport your body beside agent slot `i` (the view is not changed).
 function AgentCam_Teleport(i)
 	if Off() then return end
 	local name = NameOf(i)
 	if not name or name == "" then return end
-	if following then Release() end -- the jump would break the follow anyway
 	EnsureInvisible()
 	Appear(name)
 	Print("teleporting to " .. name)
@@ -338,7 +245,6 @@ function AgentCam_Go(who)
 		end
 		name = UnitName("target")
 	end
-	if following then Release() end -- the jump would break the follow anyway
 	EnsureInvisible()
 	Appear(name)
 	Print("teleporting to " .. name)
@@ -396,6 +302,10 @@ end
 
 -- Keep the two toggles true to the server: its replies arrive as a notification (UI_ERROR_MESSAGE)
 -- and, for some commands, a system line, whoever sent the command.
+-- .watch while a cross-map hop of the previous one is still landing is refused with
+-- "Spectator view is still settling"; try that name again shortly, a few times.
+local WATCH_RETRY_DELAY, WATCH_RETRY_MAX = 1.5, 4
+
 local SERVER_STATE = {
 	["GM mode is ON"] = function() gmOn = true end,
 	["GM mode is OFF"] = function() gmOn = false end,
@@ -409,6 +319,11 @@ local obsSentAt = -100
 local obsUnsupported
 local obsMissing = {} -- [lower name] = true: left out by the last .obs ("obs: X not online")
 local function OnServerLine()
+	if arg1 and string.find(arg1, "^Spectator view is still settling") and watchRetry
+		and watchRetry.tries < WATCH_RETRY_MAX then
+		watchRetry.tries = watchRetry.tries + 1
+		watchRetry.dueAt = GetTime() + WATCH_RETRY_DELAY
+	end
 	-- the server's answers to .obs (ObsMgr): "obs: <name> not online", "obs: a, b" (subscribed)
 	local _, _, gone = string.find(arg1 or "", "^obs: (%S+) not online$")
 	if gone then obsMissing[Lower(gone)] = true end
@@ -469,10 +384,8 @@ end
 
 -- For AgentCamObs: the viewed agent's name, the ticked agents' names, one agent's status, and a
 -- status line fed from the server's WOWOBS messages (the only source of the row bars).
--- The agent being watched, or the one an .appear is still taking us to: a click on a name moves
--- the observe panel at once, not when the hop lands.
+-- The agent being watched.
 function AgentCam_Watched()
-	if pending and pending.name then return pending.name end
 	return current and db and NameOf(current) or nil
 end
 
@@ -631,64 +544,6 @@ end
 
 ------------------------------------------------------------------------------- per-frame work
 
-local function TickPending()
-	pending.elapsed = pending.elapsed + arg1
-	if pending.elapsed < RETRY_INTERVAL then return end
-	pending.elapsed = 0
-	pending.tries = pending.tries + 1
-	if pending.tries * RETRY_INTERVAL < VIEW_SETTLE then return end
-	if TryTarget(pending.name) and InFollowRange() then
-		if pending.action == "view" then
-			StartView(pending.index, pending.name)
-		else
-			StartFollow(pending.index, pending.name)
-		end
-	elseif pending.tries >= RETRY_MAX then
-		Print("could not find " .. pending.name .. " (offline?). Try its Watch icon")
-		pending = nil
-		UpdateButtons()
-	end
-end
-
--- Keep the follow alive: re-follow when close, re-appear when the agent got away (taxi, portal).
-local function TickFollow()
-	following.elapsed = following.elapsed + arg1
-	if following.elapsed < FOLLOW_CHECK then return end
-	following.elapsed = 0
-	if TryTarget(following.name) and CheckInteractDistance("target", LEASH_RANGE) then return end
-	Appear(following.name)
-end
-
--- Viewing and watching move only the camera: the body stays where it was, and an agent that runs
--- out past the body's update range is lost (no more position updates). Every FOLLOW_CHECK seconds,
--- an agent farther than ~28 yd from the body brings the body to it: view hops with .appear and
--- re-aims .gm setview once the hop lands (VIEW_SETTLE); watch first asks .resetwatch, then hops.
-local function TickKeep(dt)
-	if keeping.resetIn then
-		keeping.resetIn = keeping.resetIn - dt
-		if keeping.resetIn <= 0 then
-			keeping.resetIn = nil
-			if TryTarget(keeping.name) then Cmd(".gm setview") end
-		end
-		return
-	end
-	keeping.elapsed = keeping.elapsed + dt
-	if keeping.elapsed < FOLLOW_CHECK then return end
-	keeping.elapsed = 0
-	if TryTarget(keeping.name) and InFollowRange() then
-		keeping.reset = nil
-		return
-	end
-	if keeping.mode == "watch" and not keeping.reset then
-		Cmd(".resetwatch")
-		keeping.reset = true -- still far next time: hop
-		return
-	end
-	keeping.reset = nil
-	Appear(keeping.name)
-	if keeping.mode == "view" then keeping.resetIn = VIEW_SETTLE + 0.5 end
-end
-
 local autoHolding -- the viewed agent was fighting at the last switch time
 local autoTextElapsed = 0
 
@@ -771,9 +626,6 @@ end
 local barsElapsed = 0
 local function OnUpdate()
 	if db.enabled == false then return end
-	if pending then TickPending() end
-	if following and not pending then TickFollow() end
-	if keeping and not pending then TickKeep(arg1) end
 	barsElapsed = barsElapsed + arg1
 	if barsElapsed >= 1 then
 		barsElapsed = 0
@@ -781,6 +633,12 @@ local function OnUpdate()
 	end
 	if db.auto then TickAuto() end
 	TickResubscribe(arg1)
+	if watchRetry and watchRetry.dueAt and GetTime() >= watchRetry.dueAt then
+		watchRetry.dueAt = nil
+		if active == "watch" and current and Lower(NameOf(current)) == Lower(watchRetry.name) then
+			Cmd(".watch " .. watchRetry.name)
+		end
+	end
 	UpdateAutoText(false, arg1)
 	TickInfo()
 end
@@ -831,7 +689,7 @@ local ICON = 24
 -- changed file, a new file needs a client restart.
 local ICON_DIR = "Interface\\AddOns\\AgentCam\\icons\\"
 local ICONS = {}
-for _, k in ipairs({ "view", "follow", "watch", "me", "go", "auto", "cam", "invis", "shot", "dismount", "gm", "settings", "obs", "team" }) do
+for _, k in ipairs({ "watch", "me", "go", "auto", "cam", "invis", "shot", "dismount", "gm", "settings", "obs", "team" }) do
 	ICONS[k] = ICON_DIR .. k
 end
 
@@ -949,11 +807,9 @@ local function BuildFrame()
 	frame.mini = mini
 
 	-- One row per possible slot; LayoutPanel shows the active ones in order. A row is the name
-	-- (left click: the default mode from settings) and four actions aimed at that agent alone.
+	-- (click: watch it) and two actions aimed at that agent alone.
 	local ROW_ACTIONS = {
-		{ "view", ICONS.view, "View", "See through its eyes (.gm setview)." },
-		{ "follow", ICONS.follow, "Follow", "Follow it with your invisible body; your camera stays free." },
-		{ "watch", ICONS.watch, "Watch", "The server's .watch on it." },
+		{ "watch", ICONS.watch, "Watch", "The server's .watch: the camera follows it, across maps too. Same as clicking the name." },
 		{ "go", ICONS.go, "Teleport", "Teleport beside it; your camera stays yours." },
 	}
 	local nameW = inner - table.getn(ROW_ACTIONS) * (RI + 2)
@@ -1029,7 +885,7 @@ local function BuildFrame()
 			local ib = IconButton("AgentCamRow" .. i .. "_" .. action, nameW + 2 + (k - 1) * (RI + 2), -1, a[2], a[3],
 				a[4], nil, function()
 					local slot = this:GetParent().slot
-					if this.action == "go" then AgentCam_Teleport(slot) else AgentCam_Switch(slot, this.action) end
+					if this.action == "go" then AgentCam_Teleport(slot) else AgentCam_Switch(slot) end
 				end, nil, row, RI)
 			ib.action = action
 			row.icons[action] = ib
@@ -1280,9 +1136,7 @@ local function BuildFrame()
 				b:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, top - (i - 1) * ROW)
 				if current == slot then b.name:LockHighlight() else b.name:UnlockHighlight() end
 				for action, ib in pairs(b.icons) do
-					-- Lit: engaged on this agent, or on its way there (.appear sent, waiting to land).
-					ib:SetOn((current == slot and active == action)
-						or (pending ~= nil and pending.index == slot and pending.action == action))
+					ib:SetOn(current == slot and active == action) -- lit: watching this agent
 				end
 				b:Show()
 			else
@@ -1338,7 +1192,6 @@ local function BindDefaultKeys()
 	SetBinding("ALT-0", "AGENTCAM_RESET")
 	SetBinding("ALT-=", "AGENTCAM_NEXT")
 	SetBinding("ALT--", "AGENTCAM_PREV")
-	SetBinding("ALT-M", "AGENTCAM_MODE")
 	SetBinding("ALT-A", "AGENTCAM_AUTO")
 	SetBinding("ALT-G", "AGENTCAM_GOTARGET")
 	SetBinding("ALT-C", "AGENTCAM_CAM")
@@ -1348,14 +1201,13 @@ local function BindDefaultKeys()
 	local set = GetCurrentBindingSet()
 	if set ~= 1 and set ~= 2 then set = 1 end -- 1 = account-wide
 	SaveBindings(set)
-	Print("keys: Alt-1..5 panel agents 1-5, Alt-0 me, Alt-=/- next/prev, Alt-M mode, Alt-A auto,")
+	Print("keys: Alt-1..5 panel agents 1-5, Alt-0 me, Alt-=/- next/prev, Alt-A auto,")
 	Print("      Alt-G go to target, Alt-C camera, Alt-V invisibility, Alt-H GM mode, Alt-S screenshot")
 end
 
 ------------------------------------------------------------------------------- settings window
 
 local config
-local MODE_LABELS = { view = "View - see through its eyes", follow = "Follow - free camera", watch = "Watch - .watch fallback" }
 
 local function Label(parent, text, x, y, font)
 	local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontNormal")
@@ -1392,7 +1244,6 @@ function AgentCam_RefreshConfig()
 		if not e.focused then e:SetText(db.names[i] or "") end
 		config.checks[i]:SetChecked(db.on[i])
 	end
-	for k = 1, 3 do config.modes[k]:SetChecked(MODES[k] == db.mode) end
 	config.slider:SetValue(db.autoInterval)
 	config.auto:SetChecked(db.auto)
 	config.info:SetChecked(db.info)
@@ -1415,7 +1266,7 @@ end
 local function BuildConfig()
 	config = CreateFrame("Frame", "AgentCamConfig", UIParent)
 	config:SetWidth(400)
-	config:SetHeight(668)
+	config:SetHeight(572)
 	config:SetFrameStrata("DIALOG")
 	config:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 	config:SetBackdrop({
@@ -1501,26 +1352,14 @@ local function BuildConfig()
 		config.names[i] = e
 	end
 
-	-- Mode (radio)
-	Label(config, "Clicking a name (and Alt-1..5, auto director) does", 24, -374)
-	config.modes = {}
-	for k = 1, 3 do
-		local c = Check("AgentCamConfigMode" .. k, 26, -392 - (k - 1) * 24, MODE_LABELS[MODES[k]], function()
-			AgentCam_SetMode(this.mode)
-			AgentCam_RefreshConfig()
-		end)
-		c.mode = MODES[k]
-		config.modes[k] = c
-	end
-
 	-- Auto director
-	config.auto = Check("AgentCamConfigAuto", 26, -470, "Auto director (cycle agents)", function()
+	config.auto = Check("AgentCamConfigAuto", 26, -374, "Auto director (cycle agents)", function()
 		if (this:GetChecked() and true or false) ~= (db.auto and true or false) then AgentCam_ToggleAuto() end
 	end)
 	local s = CreateFrame("Slider", "AgentCamConfigInterval", config, "OptionsSliderTemplate")
 	s:SetWidth(200)
 	s:SetHeight(16)
-	s:SetPoint("TOPLEFT", config, "TOPLEFT", 60, -508)
+	s:SetPoint("TOPLEFT", config, "TOPLEFT", 60, -412)
 	s:SetMinMaxValues(5, 120)
 	s:SetValueStep(5)
 	getglobal("AgentCamConfigIntervalLow"):SetText("5s")
@@ -1536,13 +1375,13 @@ local function BuildConfig()
 	config.slider = s
 
 	-- Display
-	config.info = Check("AgentCamConfigInfo", 26, -532, "Info overlay", function()
+	config.info = Check("AgentCamConfigInfo", 26, -436, "Info overlay", function()
 		db.info = this:GetChecked() and true or false
 	end)
-	config.cam = Check("AgentCamConfigCam", 200, -532, "Far camera", function()
+	config.cam = Check("AgentCamConfigCam", 200, -436, "Far camera", function()
 		if (this:GetChecked() and true or false) ~= (db.farCam and true or false) then AgentCam_ToggleCamera() end
 	end)
-	config.bars = Check("AgentCamConfigBars", 26, -580, "Status bars (HP / power) by the names", function()
+	config.bars = Check("AgentCamConfigBars", 26, -484, "Status bars (HP / power) by the names", function()
 		db.bars = this:GetChecked() and true or false
 		UpdateButtons()
 	end)
@@ -1550,7 +1389,7 @@ local function BuildConfig()
 	local bs = CreateFrame("Slider", "AgentCamConfigObsBg", config, "OptionsSliderTemplate")
 	bs:SetWidth(200)
 	bs:SetHeight(16)
-	bs:SetPoint("TOPLEFT", config, "TOPLEFT", 60, -622)
+	bs:SetPoint("TOPLEFT", config, "TOPLEFT", 60, -526)
 	bs:SetMinMaxValues(0, 100)
 	bs:SetValueStep(5)
 	getglobal("AgentCamConfigObsBgLow"):SetText("0%")
@@ -1563,13 +1402,13 @@ local function BuildConfig()
 		end
 	end)
 	config.obsBg = bs
-	config.panel = Check("AgentCamConfigPanel", 26, -556, "Show panel", function()
+	config.panel = Check("AgentCamConfigPanel", 26, -460, "Show panel", function()
 		if this:GetChecked() then db.hidden = nil; frame:Show() else db.hidden = true; frame:Hide() end
 	end)
 	local keys = CreateFrame("Button", "AgentCamConfigKeys", config, "UIPanelButtonTemplate")
 	keys:SetWidth(120)
 	keys:SetHeight(22)
-	keys:SetPoint("TOPLEFT", config, "TOPLEFT", 200, -556)
+	keys:SetPoint("TOPLEFT", config, "TOPLEFT", 200, -460)
 	keys:SetText("Bind Alt keys")
 	keys:SetScript("OnClick", BindDefaultKeys)
 
@@ -1580,7 +1419,6 @@ local function BuildConfig()
 	end
 	table.insert(config.controls, config.allButtons[1])
 	table.insert(config.controls, config.allButtons[2])
-	for k = 1, 3 do table.insert(config.controls, config.modes[k]) end
 end
 
 -- benilla's Options window ships its AddOns tab disabled (no addon page behind it). Wire it to
@@ -1647,10 +1485,6 @@ SlashCmdList["AGENTCAM"] = function(msg)
 		AgentCam_Cycle(-1)
 	elseif cmd == "me" or cmd == "reset" then
 		AgentCam_Reset()
-	elseif cmd == "mode" then
-		AgentCam_SetMode(string.lower(rest))
-	elseif cmd == "view" or cmd == "follow" or cmd == "watch" then
-		AgentCam_SetMode(cmd)
 	elseif cmd == "go" or cmd == "tp" then
 		AgentCam_Go(rest)
 	elseif cmd == "auto" then
@@ -1725,7 +1559,7 @@ loader:SetScript("OnEvent", function()
 			db.on = {}
 			for i = 1, MAX_AGENTS do db.on[i] = (i <= DEFAULT_ON) end
 		end
-		if db.mode == "gm" or not db.mode then db.mode = "view" end
+		db.mode = nil -- the view/follow/watch choice of older versions: a click always watches now
 		db.autoInterval = db.autoInterval or 30
 		db.classes = db.classes or {} -- [lower name] = class token, as last seen
 		if db.info == nil then db.info = true end
