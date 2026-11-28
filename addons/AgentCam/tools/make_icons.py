@@ -118,28 +118,6 @@ def person(cx, cy, s):
 
 # ----------------------------------------------------------------------------- glyphs
 
-def g_view():
-    lens = lambda x, y: circle(0.5, 0.86, 0.5)(x, y) and circle(0.5, 0.14, 0.5)(x, y)
-    return [(minus(lens, circle(0.5, 0.5, 0.16)), WHITE),
-            (circle(0.5, 0.5, 0.16), (70, 150, 255)),
-            (circle(0.5, 0.5, 0.075), (15, 20, 40)),
-            (circle(0.535, 0.465, 0.028), WHITE)]
-
-
-def g_follow():
-    def foot(cx, cy, ang):
-        # Sole (toe end up) and a separate heel below it, rotated by ang degrees.
-        a = math.radians(ang)
-        ux, uy = math.sin(a), -math.cos(a)  # "forward" unit vector
-        sole = ellipse(cx + ux * 0.05, cy + uy * 0.05, 0.065, 0.1, a)
-        heel = ellipse(cx - ux * 0.11, cy - uy * 0.11, 0.055, 0.05, a)
-        return union(sole, heel)
-    # A left and a right footprint stepping up-right toward a chevron: "go after it".
-    feet = union(foot(0.3, 0.66, 25), foot(0.52, 0.5, 25))
-    chevron = union(seg(0.66, 0.15, 0.83, 0.22, 0.075), seg(0.83, 0.22, 0.77, 0.39, 0.075))
-    return [(feet, WHITE), (chevron, (255, 230, 120))]
-
-
 def g_watch():
     body = union(circle(0.32, 0.58, 0.17), circle(0.68, 0.58, 0.17),
                  rrect(0.2, 0.3, 0.42, 0.55, 0.05), rrect(0.58, 0.3, 0.8, 0.55, 0.05),
@@ -239,8 +217,6 @@ def g_team():
 
 # name: (glyph, tile top colour, tile bottom colour)
 ICONS = {
-    "view": (g_view, (130, 80, 200), (55, 25, 100)),
-    "follow": (g_follow, (60, 170, 90), (20, 80, 40)),
     "watch": (g_watch, (40, 150, 160), (10, 65, 75)),
     "me": (g_me, (200, 140, 50), (100, 60, 15)),
     "go": (g_go, (60, 110, 220), (20, 40, 110)),

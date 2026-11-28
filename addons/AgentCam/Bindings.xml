@@ -7,7 +7,6 @@
 	<Binding name="AGENTCAM_NEXT">AgentCam_Cycle(1)</Binding>
 	<Binding name="AGENTCAM_PREV">AgentCam_Cycle(-1)</Binding>
 	<Binding name="AGENTCAM_RESET">AgentCam_Reset()</Binding>
-	<Binding name="AGENTCAM_MODE">AgentCam_CycleMode()</Binding>
 	<Binding name="AGENTCAM_AUTO">AgentCam_ToggleAuto()</Binding>
 	<Binding name="AGENTCAM_GOTARGET">AgentCam_Go()</Binding>
 	<Binding name="AGENTCAM_CAM">AgentCam_ToggleCamera()</Binding>

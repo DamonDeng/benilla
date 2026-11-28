@@ -1,9 +1,9 @@
 # AgentCam
 
 A 1.12 addon for the workshop's spectator (GM) account: switch the camera between agent
-characters, follow one with a free camera, rotate through them, and jump to any player. It uses
-only the spectator commands the server grants (`.gm on/off`, `.gm visible/setview/resetview`, `.watch`,
-`.unwatch`, `.appear`, `.dismount`) and the stock 1.12 Lua API, so it runs on benilla as any
+characters, rotate through them, and jump to any player. It uses only the spectator commands the
+server grants (`.gm on/off`, `.gm visible`, `.watch`, `.unwatch`, `.appear`, `.dismount`, `.obs`)
+and the stock 1.12 Lua API, so it runs on benilla as any
 addon does. It is not part of benilla itself: 1.12.1 has no such addon.
 
 ## Install
@@ -23,27 +23,25 @@ Restart the client after adding the folder or an icon; `/reload` picks up edits 
 
 ## Use
 
-- The panel (right edge, draggable) lists the ticked agents, one row each: the name, then four
-  icons aimed at that agent alone: View, Follow, Watch, Teleport. Clicking the name does the
-  default mode from the settings (also what Alt-1..5 and the auto director use). The lit icon
-  shows what is engaged on which agent. Under the list: back to me, auto director, far camera,
+- The panel (right edge, draggable) lists the ticked agents, one row each: the name, its bars,
+  then Watch and Teleport. Clicking the name watches the agent (as do Alt-1..5 and the auto
+  director); the lit Watch icon and the highlighted name show which one. Under the list: back to me, auto director, far camera,
   GM mode + invisibility (one switch: `.gm on` + `.gm visible off`, or both off), screenshot,
   dismount; the GM icon follows the server's replies, whoever sent the command. At login
   AgentCam turns both on (`/ac autogm` turns that off and on). The gear opens the settings.
 - Settings: `/ac config`, the gear, or the Options window's AddOns tab. Up to 20 agent slots: a
   slot counts when it is ticked **and** named; Enable all / Disable all tick every slot. Four
   are ticked on a fresh install.
-- The actions:
-  - **View**: `.appear` beside it if it is not near, then `.gm setview`: its eyes.
-  - **Follow**: keep your invisible body within about 10 yards of it by re-`.appear`-ing every
-    2.5 s; the camera stays yours. (The client's own `/follow` is refused: GM mode re-templates
-    you to faction 35, which cannot cooperate with the agents.)
-  - **Watch**: the server's `.watch`.
+- Watching is the server's `.watch`: on the same map the camera follows the agent without moving
+  your body; across maps or into an instance the server brings your invisible body along.
+  Switching from one watched agent to the next sends `.watch` alone (no `.unwatch` in between),
+  and a "Spectator view is still settling" reply is retried. Any online character can be
+  watched, so this also works in team view. Teleport (`.appear`) moves your body only.
 - Tools: auto director (cycles the ticked agents, holds while one fights), far camera (50 yd),
   GM mode + invisibility, screenshot with a chat caption, dismount, an info overlay with the viewed
   agent's health and target (hidden while the observe panel is open).
 - Keys: `/ac keys` binds Alt-1..5 (panel agents 1-5), Alt-0 (back to me), Alt-=/Alt--
-  (next/previous), Alt-M (mode), Alt-A (auto), Alt-G (teleport to target), Alt-C (camera),
+  (next/previous), Alt-A (auto), Alt-G (teleport to target), Alt-C (camera),
   Alt-H or Alt-V (GM mode + invisibility), Alt-S (screenshot). They are also under AgentCam in Keybindings.
 - Observe panel: what the viewed agent is doing, one compact line per kind: combo points (rogues,
   druids), the cast bar (icon, target, seconds left), the last casts (a queue, newest first: a repeated spell moves to
