@@ -1,0 +1,19 @@
+addons/AgentCam/AgentCam.lua
+  s_885a88914a260d::t_8f58c2fb915dc0 480-490,498-509,1591-1594
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "69db455d4e2f519c86553de35137790999a07ed3",
+  "prompts": {},
+  "sessions": {
+    "s_885a88914a260d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6628221e-40d8-472e-aa7e-12376fd31bee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
