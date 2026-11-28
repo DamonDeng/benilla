@@ -477,6 +477,17 @@ end
 -- name offline when .obs was sent is answered "obs: <name> not online" and left out. So while
 -- the last reply left a name out, send the list again every RESUB_EVERY seconds.
 local RESUB_EVERY = 60
+local DATA_LOST = 15 -- seconds without any U record before the subscription is sent again
+
+-- Send the current list again as is (no .obs off: the server may already have dropped it).
+function AgentCam_Resubscribe(why)
+	if not entered or obsUnsupported then return end
+	local arg = WantedList()
+	if arg == "" then return end
+	subscribed, prevSent, resubElapsed, obsMissing = arg, arg, 0, {}
+	obsSentAt = GetTime()
+	Cmd(".obs " .. arg)
+end
 local function TickResubscribe(dt)
 	if subDue and GetTime() >= subDue then
 		subDue = nil
@@ -484,6 +495,18 @@ local function TickResubscribe(dt)
 		if arg ~= subscribed then SendSubscription(arg) end
 	end
 	if not entered or not subscribed or subscribed == "" then return end
+	-- No U record for any listed agent for DATA_LOST seconds while subscribed: the server lost
+	-- the subscription (it drops an observer caught mid-teleport); send it again, at most every
+	-- DATA_LOST seconds.
+	local newest = 0
+	for _, slot in ipairs(ActiveSlots()) do
+		local st = stats[Lower(NameOf(slot))]
+		if st and st.t > newest then newest = st.t end
+	end
+	if not obsUnsupported and GetTime() - math.max(newest, obsSentAt) > DATA_LOST then
+		AgentCam_Resubscribe("no data for " .. DATA_LOST .. " s")
+		return
+	end
 	resubElapsed = resubElapsed + dt
 	if resubElapsed < RESUB_EVERY then return end
 	resubElapsed = 0
@@ -1565,6 +1588,10 @@ loader:SetScript("OnEvent", function()
 		if db.info == nil then db.info = true end
 		BuildFrame()
 		HookOptionsAddOnsTab()
+	elseif event == "PLAYER_ENTERING_WORLD" and db and entered then
+		-- every later world load (a .watch that carried the body to another map, a teleport):
+		-- the server's ObsMgr drops an observer that is not in the world, so subscribe again
+		if AgentCam_Resubscribe then AgentCam_Resubscribe("world load") end
 	elseif event == "PLAYER_ENTERING_WORLD" and db then
 		if db.farCam then ApplyCamera() end
 		-- The spectator logs in with GM mode on but visible: switch both on (the toolbar switch's
@@ -1575,6 +1602,5 @@ loader:SetScript("OnEvent", function()
 		end
 		entered = true
 		Subscribe()
-		this:UnregisterEvent("PLAYER_ENTERING_WORLD")
 	end
 end)
