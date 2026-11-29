@@ -1,0 +1,30 @@
+addons/AgentCam/AgentCamObs.lua
+  s_885a88914a260d::t_d171ea8a47e964 225-228,250,252-258,263-315,397-455,457,1197-1201
+  s_885a88914a260d::t_1d7b02bfa585a3 630,640-641,707,931-932,1096-1125,1159-1173
+  s_885a88914a260d::t_21f3084d9d2de8 17,673-706
+  s_885a88914a260d::t_7796e7e8d98e06 761-921,975-976,1174
+  s_885a88914a260d::t_90bfce4e9b664a 1175
+addons/AgentCam/README.md
+  s_885a88914a260d::t_d23f52c5a170e6 58-64
+addons/AgentCam/OBS_SERVER_TARGET.md
+  s_885a88914a260d::t_e0fdb88c510ce0 1-117
+addons/AgentCam/OBS_PROTOCOL.md
+  s_885a88914a260d::t_d23f52c5a170e6 32-34,57-63
+  s_885a88914a260d::t_4642ec584eaa14 64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22c2b6246e06229e55700cfef49aa017f5677b41",
+  "prompts": {},
+  "sessions": {
+    "s_885a88914a260d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6628221e-40d8-472e-aa7e-12376fd31bee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
