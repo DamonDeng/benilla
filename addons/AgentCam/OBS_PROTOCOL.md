@@ -29,6 +29,9 @@ All times are milliseconds. `name` is the agent the record is about.
 | `F` cast failed | `F;name;spellId;reason` | interrupted / failed |
 | `D` cooldown | `D;name;spellId;spell;icon;remainMs;durationMs` | a cooldown starts; `remainMs` 0 when it ends early |
 | `A` auras | `A;name;kind;[part/total;]spellId:icon:remainMs:stacks[:name],...` | on change (the whole list of that kind) |
+| `T` target | `T;name;target;level;rank;type;reaction;hp;hpMax;power;powerMax;powerType;flags;itsTarget` | the agent's target: on change, at most 2/s, else every 2 s; `T;name;` when none |
+| `TA` target auras | `TA;name;B\|D;i/n;id:icon:remainMs:stacks:name,...` | as `A`, for the agent's target |
+| `X` attackers | `X;name;i/n;name:level:hp:hpMax:flags,...` | the units attacking the agent: on change, at most 2/s, else every 2 s; `X;name;1/1;` when none |
 
 - `CLASS`: the English token, `MAGE`, `WARRIOR`, ...
 - `powerType`: 0 mana, 1 rage, 2 focus, 3 energy.
@@ -50,6 +53,14 @@ All times are milliseconds. `name` is the agent the record is about.
   `SpellIcon.dbc` via the spell's `SpellIconID`. No 1.12 client API maps a spell id to its icon.
   Empty is allowed: the client reuses an icon it learned for the same spell name, else shows a
   question mark.
+
+- `T`: `rank` n / e (elite) / r (rare) / R (rare elite) / b (boss); `type` the creature type
+  (Beast, Humanoid, ...), empty for a player; `reaction` 1-8 as `UnitReaction`, the target toward
+  the agent; `flags` d dead, c in combat, t tapped by someone outside the agent's group, p a
+  player; `itsTarget` the target's own target. The full requirement is in
+  [OBS_SERVER_TARGET.md](OBS_SERVER_TARGET.md).
+- `X`: `flags` t the agent's current target, e elite, p a player. Without `X` the panel lists
+  attackers from the combat log (name and spell only, within the log's range of your body).
 
 ## Examples
 
