@@ -55,6 +55,13 @@ Restart the client after adding the folder or an icon; `/reload` picks up edits 
   border). Clicking an agent's
   name opens it on that agent; the bars icon at the panel's top left and `/ac obs` toggle it
   (`/ac obs <Name>` pins one agent, `/ac obs auto` follows the viewed agent again).
+- Target and attackers (in the observe panel, from TargetWatch's design): the agent's target with
+  reaction colour, level, rank, type, health and power, whom it targets (red when it is the
+  agent) and its auras; under it up to five units attacking the agent with health, level and
+  spell. Both come from the server's `T` / `TA` / `X` records; until the server sends `X`, the
+  attackers are read from the combat log (name, spell and age, no bars). A value older than 5 s
+  dims with "(stale Ns)"; after 15 s it is not drawn. `/ac obs lock|unlock`, `/ac obs scale
+  <0.5-2>`, `/ac obs reset`, `/ac obs attackers <0-5>`, `/ac obs debug`; Escape closes the panel.
 - Team view: target any player and click the team icon (or `/ac team <name>`): the list shows
   that player's group, filled from the server's `G` record, with each member's bars; the title
   reads "Team <name>". Clicking a member works as for an agent. Click the icon again (or

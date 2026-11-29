@@ -14,6 +14,7 @@ local SERVER_FRESH = 5 -- seconds a server record keeps an agent on source 1
 local MAX_CASTS = 8
 local MAX_CDS = 10
 local MAX_AURAS = 16
+local MAX_ATTACKERS = 5
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local obs = {} -- [lower name] = record, see Get
@@ -221,13 +222,13 @@ end
 -- A;name;B|D;[part/total;]spellId:icon:remainMs:stacks,...  (the whole list of that kind;
 -- remainMs 0: no end). One message holds about five auras, so a longer list comes in parts
 -- 1/n .. n/n, shown when the last arrives; without the part field the record is the whole list.
-local auraParts = {} -- [lower name .. kind] = { auras so far }
-HANDLERS.A = function(f)
-	local o = Get(f[2])
+local auraParts = {} -- [key] = { auras so far }
+-- The list of an A / TA record, or nil while parts of it are still to come. `key` tells the
+-- multi-part lists of different records apart.
+local function AuraList(f, key)
 	local items = f[4]
 	local _, _, part, total = string.find(f[4] or "", "^(%d+)/(%d+)$")
 	part, total = tonumber(part), tonumber(total)
-	local key = Lower(f[2]) .. (f[3] or "")
 	local list
 	if part then
 		items = f[5]
@@ -246,10 +247,70 @@ HANDLERS.A = function(f)
 			table.insert(list, { id = Num(p[1]), spell = nm, icon = Icon(p[2], nm), ends = remain > 0 and GetTime() + remain or nil, stacks = Num(p[4]) })
 		end
 	end
-	if part and part < total then return end -- wait for the rest
+	if part and part < total then return nil end -- wait for the rest
 	auraParts[key] = nil
+	return list
+end
+
+HANDLERS.A = function(f)
+	local o = Get(f[2])
+	local list = AuraList(f, "A" .. Lower(f[2]) .. (f[3] or ""))
+	if not list then return end
 	if f[3] == "D" then o.debuffs = list else o.buffs = list end
 	o.auraByLog = nil
+end
+
+-- T;agent;name;level;rank;type;reaction;hp;hpMax;power;powerMax;powerType;flags;itsTarget
+-- The agent's current target (see OBS_SERVER_TARGET.md); an empty name: no target.
+HANDLERS.T = function(f)
+	local o = Get(f[2])
+	if not f[3] or f[3] == "" then
+		o.tgt = { none = true, t = GetTime() }
+		return
+	end
+	local old = o.tgt
+	local tg = {
+		name = f[3], level = Num(f[4]), rank = f[5] or "", ctype = f[6] or "", reaction = Num(f[7]),
+		hp = Num(f[8]), hpMax = Num(f[9]), mp = Num(f[10]), mpMax = Num(f[11]), ptype = Num(f[12]),
+		flags = f[13] or "", of = (f[14] and f[14] ~= "") and f[14] or nil, t = GetTime(),
+	}
+	if tg.ptype == 1 then tg.mp, tg.mpMax = math.floor(tg.mp / 10), math.floor(tg.mpMax / 10) end
+	-- the target's auras survive a T for the same target; a new target starts without them
+	if old and old.name == tg.name then tg.buffs, tg.debuffs = old.buffs, old.debuffs end
+	o.tgt = tg
+end
+
+-- TA;agent;B|D;[i/n;]id:icon:remainMs:stacks[:name],...  the agent's target's auras
+HANDLERS.TA = function(f)
+	local o = Get(f[2])
+	local list = AuraList(f, "TA" .. Lower(f[2]) .. (f[3] or ""))
+	if not list or not o.tgt or o.tgt.none then return end
+	if f[3] == "D" then o.tgt.debuffs = list else o.tgt.buffs = list end
+end
+
+-- X;agent;i/n;name:level:hp:hpMax:flags,...  the units attacking the agent (flags: t its target,
+-- p a player, e elite); "X;agent;1/1;" when none.
+local attackParts = {}
+HANDLERS.X = function(f)
+	local o = Get(f[2])
+	local key = Lower(f[2])
+	local _, _, part, total = string.find(f[3] or "", "^(%d+)/(%d+)$")
+	part, total = tonumber(part) or 1, tonumber(total) or 1
+	if part == 1 then attackParts[key] = {} end
+	local acc = attackParts[key] or {}
+	attackParts[key] = acc
+	if f[4] and f[4] ~= "" then
+		for _, item in ipairs(Split(f[4], ",")) do
+			local p = Split(item, ":")
+			if p[1] and p[1] ~= "" then
+				table.insert(acc, { name = p[1], level = Num(p[2]), hp = Num(p[3]), hpMax = Num(p[4]),
+					flags = p[5] or "", src = "server", t = GetTime() })
+			end
+		end
+	end
+	if part < total then return end
+	attackParts[key] = nil
+	o.attackers, o.attackersAt = acc, GetTime()
 end
 
 local function OnRecord(text)
@@ -333,7 +394,67 @@ local function IsSpell(name)
 	return name and (not AgentCam_SpellIcons or AgentCam_SpellIcons[name] ~= nil)
 end
 
+-- Attackers from the combat log: a line whose victim is an agent names who hit it (and with
+-- what). Spell families first: "X's Fireball hits Y for 10 Fire damage." also fits the melee
+-- "%s hits %s for %d %s damage." with "X's Fireball" as the attacker.
+-- { GlobalStrings key, attacker capture, victim capture, spell capture or nil }
+local ATTACK_LINES = {
+	{ "SPELLLOGCRITSCHOOLOTHEROTHER", 1, 3, 2 }, { "SPELLLOGSCHOOLOTHEROTHER", 1, 3, 2 },
+	{ "SPELLLOGCRITOTHEROTHER", 1, 3, 2 }, { "SPELLLOGOTHEROTHER", 1, 3, 2 },
+	{ "SPELLMISSOTHEROTHER", 1, 3, 2 }, { "SPELLRESISTOTHEROTHER", 1, 3, 2 },
+	{ "SPELLDODGEDOTHEROTHER", 1, 3, 2 }, { "SPELLPARRIEDOTHEROTHER", 1, 3, 2 },
+	{ "SPELLBLOCKEDOTHEROTHER", 1, 3, 2 },
+	{ "PERIODICAURADAMAGEOTHEROTHER", 4, 1, 5 },
+	{ "COMBATHITCRITSCHOOLOTHEROTHER", 1, 2 }, { "COMBATHITSCHOOLOTHEROTHER", 1, 2 },
+	{ "COMBATHITCRITOTHEROTHER", 1, 2 }, { "COMBATHITOTHEROTHER", 1, 2 },
+	{ "MISSEDOTHEROTHER", 1, 2 }, { "VSDODGEOTHEROTHER", 1, 2 }, { "VSPARRYOTHEROTHER", 1, 2 },
+	{ "VSBLOCKOTHEROTHER", 1, 2 }, { "VSABSORBOTHEROTHER", 1, 2 },
+}
+local attackCompiled, diesPattern
+local ATTACK_KEEP = 15 -- seconds a log attacker stays after its last line
+local recentAttackLines = {} -- the last few matched lines, for /ac obs debug
+
+local function OnAttackLine(msg)
+	if not attackCompiled then
+		attackCompiled = {}
+		for _, l in ipairs(ATTACK_LINES) do
+			local pt = Pattern(getglobal(l[1]))
+			if pt then table.insert(attackCompiled, { p = pt, a = l[2], v = l[3], s = l[4], key = l[1] }) end
+		end
+		diesPattern = Pattern(getglobal("UNITDIESOTHER"))
+	end
+	-- a death ends that attacker's row on every agent
+	if diesPattern then
+		local _, _, who = string.find(msg, diesPattern)
+		if who then
+			for _, o in pairs(obs) do
+				if o.logAttackers then o.logAttackers[Lower(who)] = nil end
+			end
+			return
+		end
+	end
+	for _, c in ipairs(attackCompiled) do
+		local cap = { string.find(msg, c.p) }
+		if cap[1] then
+			local who, victim = cap[c.a + 2], cap[c.v + 2]
+			local spell = c.s and cap[c.s + 2] or nil
+			if victim and who and IsAgent(victim) and Lower(who) ~= Lower(victim) then
+				local o = Get(victim)
+				o.logAttackers = o.logAttackers or {}
+				local a = o.logAttackers[Lower(who)] or { name = who, src = "log" }
+				a.t = GetTime()
+				if spell and IsSpell(spell) then a.spell, a.icon = spell, Icon(nil, spell) end
+				o.logAttackers[Lower(who)] = a
+				table.insert(recentAttackLines, 1, c.key .. ": " .. msg)
+				while table.getn(recentAttackLines) > 5 do table.remove(recentAttackLines) end
+			end
+			return
+		end
+	end
+end
+
 local function OnLogLine(msg)
+	OnAttackLine(msg)
 	if not compiled then Compile() end
 	for _, c in ipairs(compiled) do
 		local cap = { string.find(msg, c.p) }
@@ -506,7 +627,7 @@ local function Build()
 	panel:SetMovable(true)
 	panel:EnableMouse(true)
 	panel:RegisterForDrag("LeftButton")
-	panel:SetScript("OnDragStart", function() this:StartMoving() end)
+	panel:SetScript("OnDragStart", function() if not odb.locked then this:StartMoving() end end)
 	panel:SetScript("OnDragStop", function()
 		this:StopMovingOrSizing()
 		-- saved as a top-left corner on UIParent, in this frame's own scale
@@ -516,6 +637,8 @@ local function Build()
 		this.side = "free"
 	end)
 	if type(odb.pos) ~= "table" or type(odb.pos[1]) ~= "number" then odb.pos = nil end -- older layouts
+	panel:SetScale(odb.scale or 1)
+	table.insert(UISpecialFrames, "AgentCamObs") -- Escape closes it, as a stock panel
 
 	local close = CreateFrame("Button", "AgentCamObsClose", panel, "UIPanelCloseButton")
 	close:SetWidth(20)
@@ -546,6 +669,41 @@ local function Build()
 		l:SetWidth(LABEL_W - 2)
 		l:SetJustifyH("LEFT")
 		return l
+	end
+	-- The agent's target (server T / TA records): reaction swatch, "name Lv rank type", health and
+	-- power bars, whom the target targets, its auras on one line.
+	panel.tgtReact = panel:CreateTexture(nil, "ARTWORK")
+	panel.tgtReact:SetWidth(8)
+	panel.tgtReact:SetHeight(8)
+	panel.tgtHead = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	panel.tgtHead:SetJustifyH("LEFT")
+	panel.tgtHead:SetWidth(W - 2 * PAD - 12)
+	panel.tgtHead:SetHeight(12)
+	panel.tgtHp = Bar(panel, W - 2 * PAD, 10)
+	panel.tgtMp = Bar(panel, W - 2 * PAD, 4)
+	panel.tgtMp.text:Hide()
+	panel.tgtOf = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.tgtOf:SetJustifyH("LEFT")
+	panel.tgtAuraLabel = L("")
+	panel.tgtAuras = IconRow(panel, MAX_AURAS, 16, "AgentCamObsTgtAura")
+	-- Who is attacking the agent: server X records, else the combat log (name, spell, age).
+	panel.atkLabel = L("Atk")
+	panel.atk = {}
+	for i = 1, MAX_ATTACKERS do
+		local r = {}
+		r.name = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		r.name:SetJustifyH("LEFT")
+		r.name:SetWidth(96)
+		r.name:SetHeight(12)
+		r.bar = Bar(panel, 58, 9)
+		r.bar.text:SetFontObject(GameFontHighlightSmall)
+		r.icon = panel:CreateTexture(nil, "ARTWORK")
+		r.icon:SetWidth(12)
+		r.icon:SetHeight(12)
+		r.age = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		r.age:SetJustifyH("RIGHT")
+		r.age:SetWidth(24)
+		panel.atk[i] = r
 	end
 	panel.castLabel, panel.casts = L("Cast"), IconRow(panel, MAX_CASTS, SIZES.casts, "AgentCamObsCast")
 	panel.cdLabel, panel.cds = L("CD"), IconRow(panel, MAX_CDS, SIZES.cds, "AgentCamObsCD")
@@ -600,6 +758,167 @@ local function FillAuras(row, list, isDebuff)
 	return n
 end
 
+-- How old a value may get: past STALE_AFTER it draws at half alpha with "(stale Ns)", past
+-- GONE_AFTER it is not drawn at all; an unknown value is never drawn as a number or a bar.
+local STALE_AFTER, GONE_AFTER = 5, 15
+local RANKS = { e = "Elite", r = "Rare", R = "Rare Elite", b = "Boss" }
+
+local function HideTarget()
+	panel.tgtReact:Hide() panel.tgtHead:Hide() panel.tgtHp:Hide() panel.tgtMp:Hide() panel.tgtOf:Hide()
+	Section(panel.tgtAuraLabel, panel.tgtAuras, 16, 0, 0)
+end
+
+-- The agent's target block; returns the y below it.
+local function PaintTarget(o, y)
+	local tg = o.tgt
+	local age = tg and (GetTime() - tg.t) or nil
+	if not tg or tg.none or age > GONE_AFTER then
+		HideTarget()
+		return y
+	end
+	local stale = age > STALE_AFTER
+	local a = stale and 0.5 or 1
+	local c = UnitReactionColor and UnitReactionColor[tg.reaction]
+	panel.tgtReact:SetTexture(c and c.r or 0.5, c and c.g or 0.5, c and c.b or 0.5, 1)
+	panel.tgtReact:ClearAllPoints()
+	panel.tgtReact:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y - 2)
+	panel.tgtReact:Show()
+	local head = tg.name .. (tg.level > 0 and ("  Lv" .. tg.level) or "  Lv??")
+	if RANKS[tg.rank] then head = head .. " " .. RANKS[tg.rank] end
+	if tg.ctype ~= "" then head = head .. " " .. tg.ctype end
+	if string.find(tg.flags, "d", 1, true) then head = head .. "  |cffff4040dead|r" end
+	if string.find(tg.flags, "t", 1, true) then head = head .. "  |cff909090tapped|r" end
+	if stale then head = head .. string.format("  |cff909090(stale %ds)|r", age) end
+	panel.tgtHead:SetText(head)
+	panel.tgtHead:ClearAllPoints()
+	panel.tgtHead:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 12, y)
+	panel.tgtHead:SetAlpha(a)
+	panel.tgtHead:Show()
+	y = y - 14
+	panel.tgtHp:ClearAllPoints()
+	panel.tgtHp:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y)
+	if tg.hpMax > 0 then
+		local dead = string.find(tg.flags, "d", 1, true)
+		SetBar(panel.tgtHp, tg.hp, tg.hpMax, dead and 0.5 or 0.1, dead and 0.5 or 0.8, dead and 0.5 or 0.1,
+			dead and "dead" or (tg.hp .. " / " .. tg.hpMax))
+		panel.tgtHp:SetAlpha(a)
+		panel.tgtHp:Show()
+	else
+		panel.tgtHp:Hide()
+	end
+	y = y - 11
+	panel.tgtMp:ClearAllPoints()
+	panel.tgtMp:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y)
+	if tg.mpMax > 0 then
+		local pc = ({ [0] = { 0.2, 0.45, 1 }, [1] = { 0.9, 0.15, 0.15 }, [3] = { 1, 0.85, 0.1 } })[tg.ptype] or { 0.2, 0.45, 1 }
+		SetBar(panel.tgtMp, tg.mp, tg.mpMax, pc[1], pc[2], pc[3])
+		panel.tgtMp:SetAlpha(a)
+		panel.tgtMp:Show()
+		y = y - 6
+	else
+		panel.tgtMp:Hide()
+	end
+	-- whom the target targets: the agent itself means it is fighting back
+	if tg.of then
+		local onAgent = Lower(tg.of) == Lower(o.name)
+		panel.tgtOf:SetText(onAgent and ("> |cffff6060" .. tg.of .. " (on the agent)|r") or ("> " .. tg.of))
+		panel.tgtOf:ClearAllPoints()
+		panel.tgtOf:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y - 1)
+		panel.tgtOf:SetAlpha(a)
+		panel.tgtOf:Show()
+		y = y - 13
+	else
+		panel.tgtOf:Hide()
+	end
+	-- its auras, buffs then debuffs (the debuffs with the stock border); none while stale
+	local n = 0
+	if not stale then
+		local all = {}
+		for _, x in ipairs(tg.buffs or {}) do table.insert(all, { a = x, d = false }) end
+		for _, x in ipairs(tg.debuffs or {}) do table.insert(all, { a = x, d = true }) end
+		for i, b in ipairs(panel.tgtAuras) do
+			local e = all[i]
+			if e then
+				n = i
+				local left = e.a.ends and e.a.ends - GetTime()
+				b.icon:SetTexture(e.a.icon or QUESTION)
+				b.text:SetText((e.a.stacks and e.a.stacks > 1) and e.a.stacks or "")
+				b.time:SetText((left and left > 0) and Short(left) or "")
+				b.tip = { e.a.spell or ("Spell " .. (e.a.id or "?")) }
+				if left and left > 0 then table.insert(b.tip, "Time left: " .. Short(left)) end
+				if e.d then
+					local dc = DebuffTypeColor and DebuffTypeColor["none"] or { r = 0.8, g = 0, b = 0 }
+					b.border:SetVertexColor(dc.r, dc.g, dc.b)
+					b.border:Show()
+				else
+					b.border:Hide()
+				end
+			end
+		end
+	end
+	y = Section(panel.tgtAuraLabel, panel.tgtAuras, 16, n, y - 2)
+	return y - 4
+end
+
+-- The attackers rows; returns the y below them. Server rows (X) while fresh, else the log's.
+local function PaintAttackers(o, y)
+	local rows, fromServer = {}, false
+	if o.attackers and GetTime() - (o.attackersAt or 0) <= GONE_AFTER then
+		rows, fromServer = o.attackers, true
+	elseif o.logAttackers then
+		for k, a in pairs(o.logAttackers) do
+			if GetTime() - a.t > ATTACK_KEEP then o.logAttackers[k] = nil else table.insert(rows, a) end
+		end
+		table.sort(rows, function(p, q) return p.t > q.t end)
+	end
+	local limit = math.min(MAX_ATTACKERS, odb.attackers or MAX_ATTACKERS)
+	local shown = math.min(table.getn(rows), limit)
+	if shown == 0 then
+		panel.atkLabel:Hide()
+		for _, r in ipairs(panel.atk) do r.name:Hide() r.bar:Hide() r.icon:Hide() r.age:Hide() end
+		return y
+	end
+	panel.atkLabel:ClearAllPoints()
+	panel.atkLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y)
+	panel.atkLabel:Show()
+	for i, r in ipairs(panel.atk) do
+		local a = rows[i]
+		if a and i <= shown then
+			local ry = y - (i - 1) * 13
+			local age = GetTime() - (fromServer and o.attackersAt or a.t)
+			local alpha = age > STALE_AFTER and 0.5 or 1
+			local label = a.name
+			if a.level and a.level > 0 then label = label .. " " .. a.level end
+			if a.flags and string.find(a.flags, "e", 1, true) then label = label .. "+" end
+			if a.flags and string.find(a.flags, "t", 1, true) then label = "|cffffd100" .. label .. "|r" end
+			r.name:SetText(label)
+			r.name:ClearAllPoints()
+			r.name:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + LABEL_W, ry)
+			r.name:SetAlpha(alpha)
+			r.name:Show()
+			r.bar:ClearAllPoints()
+			r.bar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + LABEL_W + 98, ry - 1)
+			if a.hpMax and a.hpMax > 0 then
+				SetBar(r.bar, a.hp, a.hpMax, 0.8, 0.2, 0.2, math.floor(100 * a.hp / a.hpMax) .. "%")
+				r.bar:SetAlpha(alpha)
+				r.bar:Show()
+			else
+				r.bar:Hide() -- the log names a unit but not its health: no bar, never an empty one
+			end
+			r.icon:ClearAllPoints()
+			r.icon:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + LABEL_W + 98 + 60, ry)
+			if a.icon then r.icon:SetTexture(a.icon) r.icon:SetAlpha(alpha) r.icon:Show() else r.icon:Hide() end
+			r.age:ClearAllPoints()
+			r.age:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, ry)
+			r.age:SetText(fromServer and "" or Short(age))
+			r.age:Show()
+		else
+			r.name:Hide() r.bar:Hide() r.icon:Hide() r.age:Hide()
+		end
+	end
+	return y - shown * 13 - 4
+end
+
 local function Refresh()
 	if not panel or not panel:IsShown() then return end
 	local o = Subject()
@@ -609,6 +928,8 @@ local function Refresh()
 		panel.cast:ClearAllPoints()
 		panel.cast:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y)
 		SetBar(panel.cast, 0, 1, 1, 0.7, 0, "|cff808080no agent: tick one in /ac config|r")
+		HideTarget()
+		PaintAttackers({}, 0)
 		panel:SetHeight(PAD * 2 + 14)
 		return
 	end
@@ -651,6 +972,8 @@ local function Refresh()
 	end
 	panel.castIcon:Show()
 	y = y - CAST_ICON - 6
+	y = PaintTarget(o, y)
+	y = PaintAttackers(o, y)
 
 	-- recent casts, newest first; the time under each is how long ago
 	for i = table.getn(o.casts), 1, -1 do
@@ -770,6 +1093,36 @@ function AgentCamObs_Toggle(arg)
 		odb.shown = nil
 		return
 	end
+	if low == "lock" or low == "unlock" then
+		odb.locked = (low == "lock") or nil
+		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r: observe panel " .. (odb.locked and "locked" or "unlocked"))
+		return
+	end
+	local _, _, sc = string.find(low, "^scale%s*([%d%.]+)$")
+	if sc then
+		local v = tonumber(sc)
+		if not v or v < 0.5 or v > 2 then
+			DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r: scale 0.5 - 2.0")
+			return
+		end
+		odb.scale = v
+		panel:SetScale(v)
+		return
+	end
+	if low == "reset" then
+		odb.pos, odb.scale, odb.locked, panel.side = nil, nil, nil, nil
+		panel:SetScale(1)
+		low, arg = "show", "show"
+	end
+	local _, _, na = string.find(low, "^attackers%s*(%d+)$")
+	if na then
+		odb.attackers = math.max(0, math.min(MAX_ATTACKERS, tonumber(na)))
+		return
+	end
+	if low == "debug" then
+		AgentCamObs_Debug()
+		return
+	end
 	local _, _, bg = string.find(low, "^bg%s*(%d+)$")
 	if bg then
 		odb.bg = math.max(0, math.min(100, tonumber(bg))) / 100
@@ -803,6 +1156,23 @@ function AgentCamObs_Toggle(arg)
 	end
 end
 
+-- /ac obs debug: what the panel holds for each agent and how old it is, and the last log lines
+-- read as attacks.
+function AgentCamObs_Debug()
+	local function P(m) DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r " .. m) end
+	local o = Subject()
+	P("subject: " .. (o and o.name or "none") .. (pinned and " (pinned)" or ""))
+	for _, x in pairs(obs) do
+		local age = function(t) return t and (math.floor(GetTime() - t) .. "s") or "never" end
+		P(string.format("%s: server %s, target %s, attackers %s (log %d)", x.name,
+			x.server and x.server > 0 and age(x.server) or "never",
+			x.tgt and (x.tgt.none and "none" or (x.tgt.name .. " " .. age(x.tgt.t))) or "never",
+			x.attackersAt and (table.getn(x.attackers) .. " " .. age(x.attackersAt)) or "never",
+			x.logAttackers and table.getn((function() local t = {} for _, v in pairs(x.logAttackers) do table.insert(t, v) end return t end)()) or 0))
+	end
+	for _, l in ipairs(recentAttackLines) do P("log: " .. l) end
+end
+
 -- For tests and other addons: feed one WOWOBS record as if the server had sent it.
 function AgentCamObs_Record(text)
 	OnRecord(text)
@@ -824,6 +1194,11 @@ local LOG_EVENTS = {
 	"CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_BUFFS", "CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_DAMAGE",
 	"CHAT_MSG_SPELL_AURA_GONE_PARTY", "CHAT_MSG_SPELL_AURA_GONE_OTHER",
 	"CHAT_MSG_SPELL_CREATURE_VS_PARTY_DAMAGE", "CHAT_MSG_SPELL_CREATURE_VS_CREATURE_DAMAGE",
+	-- who is hitting an agent (melee and deaths)
+	"CHAT_MSG_COMBAT_CREATURE_VS_PARTY_HITS", "CHAT_MSG_COMBAT_CREATURE_VS_PARTY_MISSES",
+	"CHAT_MSG_COMBAT_CREATURE_VS_CREATURE_HITS", "CHAT_MSG_COMBAT_CREATURE_VS_CREATURE_MISSES",
+	"CHAT_MSG_COMBAT_HOSTILEPLAYER_HITS", "CHAT_MSG_COMBAT_HOSTILEPLAYER_MISSES",
+	"CHAT_MSG_COMBAT_HOSTILE_DEATH", "CHAT_MSG_COMBAT_FRIENDLY_DEATH",
 }
 
 local ev = CreateFrame("Frame")
