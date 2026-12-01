@@ -1,0 +1,28 @@
+crates/benilla-app/src/ui_script/input.rs
+  s_5ac7986d5ef985::t_4faae5f2fc8d2e 401-408,559
+crates/benilla-app/src/ui_script/records.rs
+  s_5ac7986d5ef985::t_4faae5f2fc8d2e 18,41-47,180-186,334
+crates/benilla-app/src/bindings.rs
+  s_5ac7986d5ef985::t_4faae5f2fc8d2e 1037
+crates/benilla-app/src/ui_script/ime.rs
+  s_5ac7986d5ef985::t_44850e4cd5c718 8
+  s_5ac7986d5ef985::t_bb78c6ed36f5b6 1-7,9-53
+crates/benilla-app/src/ui_script/mod.rs
+  s_5ac7986d5ef985::t_65af1ba0ca77dd 26,572-573
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fc5acfbb04e388bd661fe55fe4d3ca1a974a258",
+  "prompts": {},
+  "sessions": {
+    "s_5ac7986d5ef985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2ba1a78d-c9f0-4cba-84ce-36ed768bbe38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
