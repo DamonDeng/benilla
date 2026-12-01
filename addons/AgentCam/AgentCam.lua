@@ -32,7 +32,11 @@ BINDING_NAME_AGENTCAM_OBS = "Toggle the observe panel"
 local db -- AgentCamDB after load
 local current -- slot (1..MAX_AGENTS) of the agent being viewed, or nil
 local active -- "watch" while a .watch is engaged, else nil
-local watchRetry -- { name, tries, dueAt }: the last .watch sent, retried while the view settles
+local watchRetry -- { name, tries, dueAt, pending }: the last .watch sent, retried while the view settles
+local WATCH_CLEAR_WAIT = 1.5 -- seconds a switch waits for the .unwatch's clear before its .watch
+-- seconds from the clear to the .watch: one sent with the clear's CMSG_FAR_SIGHT 0 gets no answer
+-- from the server; 0.8 s after it, one does
+local WATCH_AFTER_CLEAR = 1.0
 local invisible -- nil = not yet set this session
 local gmOn -- nil = unknown (taken as on: the spectator logs in with GM mode on)
 local autoElapsed = 0
@@ -148,7 +152,10 @@ end
 -- Watch agent slot `i` with the server's .watch. On the same map the camera follows the agent
 -- without moving your body; across maps or into an instance the server brings your invisible
 -- body along (SpectatorMgr), so nothing needs keeping up here. From one watched agent to the
--- next, .watch alone: no .unwatch in between.
+-- next, .unwatch first and .watch a moment after PLAYER_FARSIGHT has cleared: the client's
+-- StartFarSight (0x5ee270) moves the camera only while far sight is off, so a field going straight
+-- from one agent to the next leaves the camera on the first. The .unwatch goes out even with no
+-- watch of ours engaged: the server keeps a watch across logins.
 function AgentCam_Switch(i)
 	if Off() then return end
 	local name = NameOf(i)
@@ -159,8 +166,16 @@ function AgentCam_Switch(i)
 	if AgentCamObs_Toggle then AgentCamObs_Toggle("auto") end -- the observe panel follows this agent
 	EnsureInvisible()
 	autoElapsed = 0
-	watchRetry = { name = name, tries = 0 }
-	Cmd(".watch " .. name)
+	local was = active == "watch" and current and NameOf(current)
+	if not was or Lower(was) ~= Lower(name) then
+		-- the .watch goes WATCH_AFTER_CLEAR after the clear's PLAYER_FARSIGHT_FOCUS_CHANGED, or
+		-- WATCH_CLEAR_WAIT from now with no clear (nothing was watched)
+		Cmd(".unwatch")
+		watchRetry = { name = name, tries = 0, pending = true, dueAt = GetTime() + WATCH_CLEAR_WAIT }
+	else
+		watchRetry = { name = name, tries = 0 }
+		Cmd(".watch " .. name)
+	end
 	active, current = "watch", i
 	UpdateButtons()
 	Print("watching " .. name)
@@ -418,6 +433,11 @@ end
 local function OnPanelEvent()
 	if event == "UI_ERROR_MESSAGE" or event == "CHAT_MSG_SYSTEM" then
 		OnServerLine()
+	elseif event == "PLAYER_FARSIGHT_FOCUS_CHANGED" then
+		-- a switch's .unwatch has cleared the view: the next agent's .watch shortly
+		if watchRetry and watchRetry.pending then
+			watchRetry.pending, watchRetry.dueAt = nil, GetTime() + WATCH_AFTER_CLEAR
+		end
 	elseif event == "PLAYER_TARGET_CHANGED" then
 		Capture("target")
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then
@@ -657,7 +677,7 @@ local function OnUpdate()
 	if db.auto then TickAuto() end
 	TickResubscribe(arg1)
 	if watchRetry and watchRetry.dueAt and GetTime() >= watchRetry.dueAt then
-		watchRetry.dueAt = nil
+		watchRetry.dueAt, watchRetry.pending = nil, nil
 		if active == "watch" and current and Lower(NameOf(current)) == Lower(watchRetry.name) then
 			Cmd(".watch " .. watchRetry.name)
 		end
@@ -765,7 +785,8 @@ local function BuildFrame()
 	MakeDraggable(frame, "pos", "RIGHT", -40, 0)
 	frame:SetScript("OnUpdate", OnUpdate)
 	frame:SetScript("OnEvent", OnPanelEvent)
-	for _, ev in ipairs({ "UI_ERROR_MESSAGE", "CHAT_MSG_SYSTEM", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT" }) do
+	for _, ev in ipairs({ "UI_ERROR_MESSAGE", "CHAT_MSG_SYSTEM", "PLAYER_FARSIGHT_FOCUS_CHANGED", "PLAYER_TARGET_CHANGED",
+		"UPDATE_MOUSEOVER_UNIT" }) do
 		frame:RegisterEvent(ev)
 	end
 
