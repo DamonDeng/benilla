@@ -13,6 +13,25 @@ pub(super) const CLIENT_FONTS: &[&str] = &[
     "Fonts\\SKURRI.TTF",
 ];
 
+/// Deviation: a Chinese character the face lacks draws from this bundled face, where the reference
+/// draws nothing (`0x5cced6`), because the English client's four TTFs carry no CJK and the agents
+/// on the workshop realm chat in Chinese. Noto Sans SC Regular, cut to the CJK Unified
+/// Ideographs block (every simplified and traditional character of GB 2312 and Big5), the CJK and
+/// fullwidth punctuation, bopomofo and kana (SIL OFL 1.1, `assets/fonts/OFL.txt`); see [`is_cjk`].
+pub(super) const CJK_FALLBACK: &[u8] =
+    include_bytes!("../../../assets/fonts/NotoSansSC-Regular-CJK.ttf");
+
+/// The display name of [`CJK_FALLBACK`] in logs and in `Face::path`; no font path opens it.
+pub(super) const CJK_FALLBACK_NAME: &str = "benilla:NotoSansSC-Regular-CJK";
+
+/// Whether `ch` is one the CJK fallback stands in for: CJK punctuation, kana and the ideographs,
+/// the compatibility forms, and the fullwidth and halfwidth forms. Any other code point a face
+/// lacks still draws nothing, as in the reference.
+pub(super) fn is_cjk(ch: char) -> bool {
+    matches!(ch as u32,
+        0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
+}
+
 /// The face's ascender as a fraction of the em, `hhea.asc / (hhea.asc + |hhea.desc|)`, off the raw
 /// sfnt bytes. The reference puts the baseline at `cellTop + round(em · ratio)` (`[CGxFont+0x17c]`,
 /// set at `0x5ca030`, reaching the placement kernel `0x5d1360` through `0x5ca160` and `0x5d1120`);
