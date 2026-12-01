@@ -639,6 +639,16 @@ local function Build()
 	if type(odb.pos) ~= "table" or type(odb.pos[1]) ~= "number" then odb.pos = nil end -- older layouts
 	panel:SetScale(odb.scale or 1)
 	table.insert(UISpecialFrames, "AgentCamObs") -- Escape closes it, as a stock panel
+	-- Escape hides the panel itself (CloseSpecialWindows) while it is still wanted: take that as
+	-- "off", or the 0.2 s refresh shows it again and every Escape closes it instead of opening the
+	-- game menu. A parent hiding it (AgentCam folded, Alt+Z) leaves its own shown flag set.
+	panel:SetScript("OnHide", function()
+		-- Visible()'s test, written out: that local is declared below this closure.
+		if not this:IsShown() and odb and odb.shown
+			and not (AgentCam_Collapsed and AgentCam_Collapsed()) then
+			odb.shown = nil
+		end
+	end)
 
 	local close = CreateFrame("Button", "AgentCamObsClose", panel, "UIPanelCloseButton")
 	close:SetWidth(20)
