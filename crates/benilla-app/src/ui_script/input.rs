@@ -398,6 +398,14 @@ pub(super) fn feed_ui_input(
                 }
                 // The walk above was the move's handler.
                 super::Record::Move => {}
+                // A commit is the char walk alone, as a key's text is: no key-down walk, no
+                // binding. egui's field takes its own text.
+                super::Record::Text(text) => {
+                    if !egui_keyboard {
+                        script.char_input(text);
+                    }
+                    leg = false;
+                }
                 super::Record::Wheel { up } => {
                     let mut slot = WorldSlot {
                         frame: &mut world_frame,
@@ -548,7 +556,7 @@ fn world_frame_leg(
         super::Record::Button { button, state } => {
             world_frame.button(script, *button, *state, r.mods, reach)
         }
-        super::Record::Move => {}
+        super::Record::Move | super::Record::Text(_) => {}
         super::Record::Wheel { up } => world_frame.wheel(script, r.mods, *up),
     }
 }

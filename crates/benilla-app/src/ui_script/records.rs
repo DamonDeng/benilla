@@ -15,7 +15,7 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::input::ButtonState;
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowEvent};
+use bevy::window::{Ime, PrimaryWindow, WindowEvent};
 
 use crate::textinput::keymap::Mods;
 
@@ -38,6 +38,13 @@ pub(crate) enum Record {
     Wheel {
         up: bool,
     },
+    /// Text an input method committed (`Ime::Commit`), typed into the focused box as a key's
+    /// characters are. While the window's IME is on, a composed key sends no key record of its own.
+    ///
+    /// Deviation: 1.12.1's window takes `WM_CHAR` bytes of the system code page and composes no
+    /// text of its own; a commit is one record here, so a player can type Chinese, Japanese or
+    /// Korean into the chat box on any platform.
+    Text(String),
 }
 
 /// One record with the state it was queued in.
@@ -166,6 +173,13 @@ pub(crate) fn collect_input_records(
                 }
                 out.push(InputRecord {
                     record: Record::Key(ev.clone()),
+                    mods: mods_of(&held),
+                    at,
+                });
+            }
+            WindowEvent::Ime(Ime::Commit { value, .. }) if !value.is_empty() => {
+                out.push(InputRecord {
+                    record: Record::Text(value.clone()),
                     mods: mods_of(&held),
                     at,
                 });
@@ -317,6 +331,7 @@ mod tests {
                     Record::Button { state, .. } => format!("{state:?}"),
                     Record::Move => "Move".to_owned(),
                     Record::Wheel { up } => format!("Wheel{}", if *up { "Up" } else { "Down" }),
+                    Record::Text(t) => format!("Text({t})"),
                 };
                 format!("{kind}@{:?}", r.at.map(|a| a.x))
             })
