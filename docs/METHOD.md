@@ -61,7 +61,9 @@ crate of its own or a fork, and benilla opens a piece of itself to such a crate 
   value. Shipping another value costs an explicit `Deviates` row with the reason, and a test
   fails a row that drifts either way.
 - **Our code is MIT OR Apache-2.0**, which is a claim about provenance: no original client
-  code, no bundled assets.
+  code, no bundled assets. The one exception is the CJK fallback font,
+  `crates/benilla-app/assets/fonts/`, Noto Sans SC under the SIL Open Font License 1.1
+  (`OFL.txt` beside it), which is not a client asset.
 
 ## Where things live
 

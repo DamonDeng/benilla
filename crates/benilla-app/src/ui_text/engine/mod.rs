@@ -35,7 +35,10 @@ use cosmic_text::{
 
 use benilla_assets::WorldAssets;
 
-use faces::{charmap_glyph, hhea_ascent_ratio, register_font, unicode_charmap, CLIENT_FONTS};
+use faces::{
+    charmap_glyph, hhea_ascent_ratio, is_cjk, register_font, unicode_charmap, CJK_FALLBACK,
+    CJK_FALLBACK_NAME, CLIENT_FONTS,
+};
 pub(crate) use gpu::{FontAtlasInit, UiTextPlugin};
 
 use super::outline::{mono_cell, outlined_cell, Bake};
@@ -137,6 +140,9 @@ pub(crate) struct TextEngine {
     /// loaded stays, as the client faces load once.
     loose_generation: u64,
     default_face: usize,
+    /// The bundled CJK face ([`faces::CJK_FALLBACK`]), registered after the client faces; `None`
+    /// only when it will not parse.
+    cjk_fallback: Option<usize>,
     /// The window's `scale_factor`. Every raster size derives from it ([`Self::ppem`]), so a
     /// change invalidates no cell, only the measures taken under the old value.
     dpi: f32,
@@ -156,7 +162,8 @@ pub(crate) struct TextEngine {
     stats: CacheStats,
 }
 
-/// A `cosmic-text` font system over an empty database: the client's faces are the only faces.
+/// A `cosmic-text` font system over an empty database: the client's faces, and the bundled CJK
+/// fallback that only [`TextEngine::ensure_char`] names, are the only faces.
 /// `FontSystem::new()` loads the system fonts, and `get_font_matches` shapes with the first face in
 /// the database that can draw a character, so a system face would silently stand in for a client
 /// face. A character its own face's charmap lacks draws and measures nothing, as in the reference
@@ -210,6 +217,7 @@ impl TextEngine {
             }
         }
         let default_face = *path_to_face.get(&CLIENT_FONTS[0].to_ascii_lowercase())?;
+        let cjk_fallback = register_cjk_fallback(&mut font_system, &mut faces);
         info!(
             "ui_text: font engine ready — {} face(s), glyphs rasterized on demand at {dpi}× \
              device pixels",
@@ -224,6 +232,7 @@ impl TextEngine {
             missing_fonts: HashSet::new(),
             loose_generation: 0,
             default_face,
+            cjk_fallback,
             dpi,
             chars: HashMap::new(),
             cells: HashMap::new(),
@@ -383,11 +392,8 @@ impl TextEngine {
             let Some(bake) = bake else { return };
             // The pen metrics are cached; the cells for this bake may not be.
             let glyphs = known.glyphs.clone();
-            let Some(id) = self.faces.get(face).map(|f| f.id) else {
-                return;
-            };
             for g in &glyphs {
-                self.ensure_cell(id, ppem, bake, g);
+                self.ensure_cell(face, ppem, bake, g);
             }
             return;
         }
@@ -401,8 +407,7 @@ impl TextEngine {
         let Some(f) = self.faces.get(face) else {
             return;
         };
-        let (face_id, family, weight, style, stretch) =
-            (f.id, f.family.clone(), f.weight, f.style, f.stretch);
+        let face_id = f.id;
         // The face's own charmap answers first, as `FT_Get_Char_Index` (`0x7ce960`) does ahead of
         // the load (`0x5d1154`): a code point it lacks fails the glyph (`0x5d1162`), so the lookup
         // `0x5cabd0` returns none and the line builder skips the character with no quad and no
@@ -415,7 +420,22 @@ impl TextEngine {
                 charmap_glyph(data, index, charmap, ch)
             })
             .flatten();
-        if mapped.is_none() {
+        // A CJK character the face lacks shapes in the bundled CJK face, when that face has it.
+        let fallback = if mapped.is_none() && is_cjk(ch) {
+            self.cjk_fallback.filter(|&fb| {
+                self.faces.get(fb).is_some_and(|f| {
+                    let (id, record) = (f.id, f.charmap);
+                    self.font_system
+                        .db()
+                        .with_face_data(id, |data, index| charmap_glyph(data, index, record, ch))
+                        .flatten()
+                        .is_some()
+                })
+            })
+        } else {
+            None
+        };
+        if mapped.is_none() && fallback.is_none() {
             if self.complained.insert(ch) {
                 info!(
                     "ui_text: {} has no glyph for {ch:?}; it draws nothing",
@@ -426,6 +446,13 @@ impl TextEngine {
                 .insert((face, ppem, ch), CharCell { glyphs: Vec::new() });
             return;
         }
+        // The face that shapes the character: its own, or the CJK fallback.
+        let shaper = fallback.unwrap_or(face);
+        let Some(f) = self.faces.get(shaper) else {
+            return;
+        };
+        let (shape_id, family, weight, style, stretch) =
+            (f.id, f.family.clone(), f.weight, f.style, f.stretch);
         let attrs = Attrs::new()
             .family(Family::Name(&family))
             .weight(weight)
@@ -463,7 +490,7 @@ impl TextEngine {
         }
         // Naming a face to `cosmic-text` is a query that takes the first face able to draw the
         // character, so an unmatched family draws and measures in another face: warned once.
-        if let Some(got) = shaped_by.filter(|&got| got != face_id) {
+        if let Some(got) = shaped_by.filter(|&got| got != shape_id) {
             if self.substituted.insert(face) {
                 let got_name = self
                     .font_system
@@ -491,11 +518,11 @@ impl TextEngine {
         self.stats.chars_shaped += 1;
         // The metrics off the face's own tables, as FreeType computes them; a glyph another face
         // shaped keeps the shaper's advance and reads its ink off the outline.
-        let sfnt = self.faces.get(face).and_then(|f| f.sfnt.clone());
+        let sfnt = self.faces.get(shaper).and_then(|f| f.sfnt.clone());
         for g in &mut glyphs {
             let own = sfnt
                 .as_deref()
-                .filter(|_| g.key.font_id == face_id)
+                .filter(|_| g.key.font_id == shape_id)
                 .and_then(|t| t.glyph(g.glyph_id, ppem));
             match own {
                 Some(m) => (g.px, g.ink) = (m.advance, m.ink),
@@ -505,7 +532,7 @@ impl TextEngine {
         if let Some(bake) = bake {
             for g in &glyphs {
                 let g = *g;
-                self.ensure_cell(face_id, ppem, bake, &g);
+                self.ensure_cell(face, ppem, bake, &g);
             }
         }
         self.chars.insert((face, ppem, ch), CharCell { glyphs });
@@ -556,8 +583,11 @@ impl TextEngine {
     /// Its top sits `pad` rows over FreeType's `bitmap_top`, which the reference's vertical seat
     /// (`0x5d1360`) hangs from the ascender, so the ink keeps the bitmap's own row. Only the
     /// raster's first `ppem` rows are baked ([`em_rows`]), before any ring, and they keep their rows.
-    fn ensure_cell(&mut self, face_id: fontdb::ID, ppem: u16, bake: Bake, g: &GlyphRef) {
-        let key: GlyphKey = (face_id, g.glyph_id, ppem, bake);
+    fn ensure_cell(&mut self, face: usize, ppem: u16, bake: Bake, g: &GlyphRef) {
+        let Some(owner) = self.cell_owner(face, g) else {
+            return;
+        };
+        let key: GlyphKey = (owner, g.glyph_id, ppem, bake);
         if self.cells.contains_key(&key) {
             return;
         }
@@ -671,7 +701,9 @@ impl TextEngine {
         self.chars.get(&(face, ppem, ch))
     }
 
-    /// One glyph's cell; `None` for a zero-ink glyph, and for one frame after the sheet fills.
+    /// One glyph's cell by the face's own glyph id; `None` for a zero-ink glyph, and for one frame
+    /// after the sheet fills. Drawing reads [`Self::glyph_cell`].
+    #[cfg(test)]
     pub(super) fn cell(
         &self,
         face: usize,
@@ -684,6 +716,36 @@ impl TextEngine {
             .get(&(id, glyph_id, ppem, bake))
             .copied()
             .flatten()
+    }
+
+    /// One shaped glyph's cell at `face` ([`Self::cell_owner`]): what a laid-out line draws, a
+    /// fallback glyph included.
+    pub(super) fn glyph_cell(
+        &self,
+        face: usize,
+        ppem: u16,
+        bake: Bake,
+        g: &GlyphRef,
+    ) -> Option<GlyphInfo> {
+        let owner = self.cell_owner(face, g)?;
+        self.cells
+            .get(&(owner, g.glyph_id, ppem, bake))
+            .copied()
+            .flatten()
+    }
+
+    /// The face id a glyph's cell is keyed under: the requesting face's, or the CJK fallback's for
+    /// a glyph it shaped, so a fallback glyph never shares a key with the face's own glyph of the
+    /// same id.
+    fn cell_owner(&self, face: usize, g: &GlyphRef) -> Option<fontdb::ID> {
+        let fallback = self
+            .cjk_fallback
+            .and_then(|i| self.faces.get(i))
+            .map(|f| f.id);
+        if fallback == Some(g.key.font_id) {
+            return fallback;
+        }
+        self.faces.get(face).map(|f| f.id)
     }
 
     /// The one texture every glyph quad samples.
@@ -731,6 +793,33 @@ impl UiFontAtlas {
     }
 }
 
+/// Register the bundled CJK face ([`faces::CJK_FALLBACK`]) as one more face, which no font path
+/// names: [`TextEngine::ensure_char`] shapes a CJK character its own face lacks in it.
+fn register_cjk_fallback(font_system: &mut FontSystem, faces: &mut Vec<Face>) -> Option<usize> {
+    let bytes = CJK_FALLBACK.to_vec();
+    let Some(charmap) = unicode_charmap(&bytes) else {
+        warn!("ui_text: the CJK fallback has no Unicode charmap");
+        return None;
+    };
+    let ascent_ratio = hhea_ascent_ratio(&bytes).unwrap_or(0.88);
+    let sfnt = sfnt::Sfnt::parse(bytes.clone()).map(Arc::new);
+    let r = register_font(font_system, bytes)
+        .inspect_err(|e| warn!("ui_text: failed to register the CJK fallback: {e:#}"))
+        .ok()?;
+    faces.push(Face {
+        id: r.id,
+        path: CJK_FALLBACK_NAME.to_string(),
+        family: r.family,
+        weight: r.weight,
+        style: r.style,
+        stretch: r.stretch,
+        ascent_ratio,
+        sfnt,
+        charmap,
+    });
+    Some(faces.len() - 1)
+}
+
 /// Read one font path as a font face opens it (`0x5d0060`, flags 3 at `0x5d0121`): a loose file
 /// by its bare name, then by its whole path, then the chain
 /// ([`benilla_assets::read_loose_or_chain`]).
@@ -774,6 +863,7 @@ pub(super) fn test_engine(dpi: f32) -> Option<TextEngine> {
         });
     }
     let default_face = *path_to_face.get(&CLIENT_FONTS[0].to_ascii_lowercase())?;
+    let cjk_fallback = register_cjk_fallback(&mut font_system, &mut faces);
     Some(TextEngine {
         font_system,
         swash: SwashCache::new(),
@@ -787,6 +877,7 @@ pub(super) fn test_engine(dpi: f32) -> Option<TextEngine> {
         missing_fonts: HashSet::new(),
         loose_generation: 0,
         default_face,
+        cjk_fallback,
         dpi,
         chars: HashMap::new(),
         cells: HashMap::new(),
@@ -993,7 +1084,7 @@ mod line_law_tests {
             e.face_for(Some(FRIZ)),
             e.face_for(Some("Fonts\\ARIALN.TTF")),
         );
-        for ch in ['Ж', 'я', '中'] {
+        for ch in ['Ж', 'я'] {
             e.ensure_str(friz, 12, Bake::ring(0), &ch.to_string());
             let cell = e.char_cell(friz, 12, ch).expect("the miss is cached");
             assert!(
@@ -1024,6 +1115,66 @@ mod line_law_tests {
         };
         assert_eq!(string_width(&mut e, "1Ж2", spec(FRIZ), 0.0), 16.0);
         assert_eq!(string_width(&mut e, "Ж", spec(FRIZ), 0.0), 0.0);
+    }
+
+    /// Chinese, simplified and traditional, the client faces lack shapes in the bundled CJK face ([`faces::CJK_FALLBACK`]):
+    /// a real glyph, a cell keyed by that face, a width; a character outside its cut still draws
+    /// nothing, and Latin text keeps its own face's widths.
+    #[test]
+    fn chinese_the_client_faces_lack_draws_from_the_cjk_fallback() {
+        benilla_formats::wow_data_or_skip!();
+        let mut e = test_engine(1.0).expect("the client faces open");
+        let fallback = e.cjk_fallback.expect("the CJK fallback registers");
+        let fallback_id = e.faces[fallback].id;
+        for path in [FRIZ, "Fonts\\ARIALN.TTF"] {
+            let face = e.face_for(Some(path));
+            // Simplified and traditional, and their punctuation.
+            for ch in ['中', '文', '说', '話', '體', '龍', '，', '。', '「', '」'] {
+                e.ensure_str(face, 14, Bake::ring(0), &ch.to_string());
+                let g = e.char_cell(face, 14, ch).expect("shaped").glyphs[0];
+                assert!(
+                    g.glyph_id != 0 && g.px > 0.0,
+                    "{path}: {ch:?} shapes in the fallback"
+                );
+                assert_eq!(
+                    g.key.font_id, fallback_id,
+                    "{path}: {ch:?} is the fallback's glyph"
+                );
+                assert!(
+                    e.glyph_cell(face, 14, Bake::ring(0), &g).is_some(),
+                    "{path}: {ch:?} draws"
+                );
+            }
+        }
+        // 𠀀 (U+20000, Extension B) is CJK but outside the bundled cut: still nothing.
+        e.ensure_str(e.default_face, 14, Bake::ring(0), "\u{20000}");
+        assert!(e
+            .char_cell(e.default_face, 14, '\u{20000}')
+            .expect("cached")
+            .glyphs
+            .is_empty());
+        let spec = |path| FontSpec {
+            path: Some(path),
+            height: Some(14.0),
+            outline: Outline::None,
+            monochrome: false,
+            spacing: 0.0,
+            shadow_x: 0.0,
+            alpha_gradient: None,
+            non_space_wrap: false,
+            max_lines: 0,
+        };
+        let latin = string_width(&mut e, "Hello", spec(FRIZ), 0.0);
+        assert!(
+            string_width(&mut e, "中文", spec(FRIZ), 0.0) > 20.0,
+            "two ideographs take room"
+        );
+        assert!(string_width(&mut e, "Hello中", spec(FRIZ), 0.0) > latin);
+        assert_eq!(
+            string_width(&mut e, "Hello", spec(FRIZ), 0.0),
+            latin,
+            "Latin is unchanged"
+        );
     }
 
     /// A composite glyph's ink as the reference's FreeType builds it (`0x7d40e6`–`0x7d4246`): its
@@ -1110,7 +1261,9 @@ mod differential_tests {
         let mut checked = 0usize;
         for dpi in [1.0f32, 2.0] {
             e.set_dpi_for_test(dpi);
-            for face in 0..e.faces.len() {
+            // The client faces: the CJK fallback answers only CJK, which the corpus is not.
+            let fallback = e.cjk_fallback;
+            for face in (0..e.faces.len()).filter(|&f| Some(f) != fallback) {
                 let family = e.faces[face].family.clone();
                 // A small and a large size, so a size-dependent substitution cannot hide.
                 for ppem in [10u16, 20] {
