@@ -473,10 +473,26 @@ fn update_audio_listener(
     mut out: NonSendMut<SoundOutput>,
     config: Res<SoundConfig>,
     player: Res<Player>,
+    view: Res<crate::player::view_subject::ViewSubject>,
     cinematic: Option<Res<crate::cinematic::Cinematic>>,
     self_av: Query<(&Transform, Option<&CameraPivot>), With<Embodied>>,
     cam: Query<&Transform, (With<WorldCamera>, Without<Embodied>)>,
 ) {
+    // While far sight / spectate is active (`.watch`, `.gm setview`, Mind Control) the VIEW is on a
+    // remote subject, not our own avatar — so the audio listener must follow THAT subject, or a
+    // spectator sees the target but keeps hearing the soundscape around their own character. Mirror
+    // the camera, which already seats on `view.remote`: put the listener at the subject's head (its
+    // framing pivot) and take the orientation from the camera. Checked before the at-character branch.
+    if let Some(remote) = view.remote {
+        listener.pos = remote.sweep_origin();
+        if let Ok(t) = cam.single() {
+            listener.rot = t.rotation;
+        }
+        if let Some(mixer) = out.mixer.as_mut() {
+            mixer.set_listener(listener.pos, listener.rot);
+        }
+        return;
+    }
     // A cinematic puts the listener on the camera ahead of the CVar (`0x483112`: `camera+0x50`,
     // armed by the cinematic start `0x48ee55`, cleared at the stop by `0x50ca50`).
     let flying = cinematic
