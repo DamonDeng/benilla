@@ -32,7 +32,7 @@ use interior::{interior_drawable, wmo_minimap_stem, InteriorWindow};
 use benilla_ui::script::origin::{within, Origin};
 use benilla_ui::widget::{MinimapArt, MinimapArtSlot, MINIMAP_DEFAULT_ZOOM};
 
-use crate::player::Player;
+use crate::player::{Player, ViewSubject};
 use crate::ui_pass::{UiQuad, UiQuadAppend, UiQuadMask, UiQuads, UvRect};
 use benilla_assets::MapCatalogRes;
 use benilla_assets::{AssetSet, LockRecover, LooseOpen, WorldAssets};
@@ -321,6 +321,7 @@ fn setup_minimap(
 /// the flood seed once the gate says indoors.
 fn minimap_interior<'a>(
     player: &Player,
+    eye: Vec3,
     instances: &Query<(Entity, &WmoPortalInstance)>,
     wmos: &'a Assets<WmoModel>,
     world: &benilla_world::world_point::WorldPoint,
@@ -329,7 +330,7 @@ fn minimap_interior<'a>(
     if !player.active || player.detached || world.area_interior().is_none() {
         return None;
     }
-    let eye = player.pos + Vec3::Y * INTERIOR_PROBE_HEIGHT;
+    let eye = eye + Vec3::Y * INTERIOR_PROBE_HEIGHT;
     // The down-ray races the terrain, as the zone tracker does: grass above a mine is not in it.
     let terrain = world.terrain_height_under(eye);
     instances.iter().find_map(|(entity, inst)| {
@@ -348,6 +349,20 @@ fn minimap_interior<'a>(
     })
 }
 
+/// Where the minimap stands: the far-sight subject's feet while the camera follows one, else our
+/// body.
+///
+/// Deviation: the reference's frame update hands `UpdateMinimap` the active player's position
+/// (`0x4ecc14` → `0x6d93a0`), so far sight moves only the arrow's facing (`0x4eb07e`), not the map.
+/// A spectator watches an agent far from its own body, and a map of the body's surroundings tells
+/// it nothing; the tiles, the interior, the landmarks, the rim arrows and the dots follow the
+/// subject instead.
+pub(super) fn minimap_eye(player: &Player, subject: Option<&ViewSubject>) -> Vec3 {
+    subject
+        .and_then(|s| s.remote)
+        .map_or(player.pos, |r| r.feet)
+}
+
 /// Fill the widget hole: the tiles masked to the circle, then the landmark icons and the dots, at
 /// the widget's z (a stable sort keeps append order, so all sit below the widget's children).
 fn emit_minimap(
@@ -356,7 +371,7 @@ fn emit_minimap(
     mut cache: ResMut<MinimapTileCache>,
     map: Option<Res<CurrentMap>>,
     catalog: Option<Res<MapCatalogRes>>,
-    player: Res<Player>,
+    (player, subject): (Res<Player>, Option<Res<ViewSubject>>),
     lighting: Option<Res<benilla_world::lighting::WowLighting>>,
     instances: Query<(Entity, &WmoPortalInstance)>,
     wmos: Res<Assets<WmoModel>>,
@@ -411,14 +426,15 @@ fn emit_minimap(
     let inside_zoom = zoom_override.unwrap_or(slot.inside_zoom);
     let center = (slot.rect.min + slot.rect.max) * 0.5;
 
-    let wow = bevy_to_wow(player.pos);
+    let eye = minimap_eye(&player, subject.as_deref());
+    let wow = bevy_to_wow(eye);
     let (wx, wy) = (wow[0], wow[1]);
     // The drawn family's world-to-px scale, for the point blips drawn after the tiles.
     let mut blip_px_per_yd = 0.0_f32;
 
     let (mask, tile_mask) = stage_masks(assets.tex(MinimapArtSlot::Mask), slot.rect);
 
-    let interior = minimap_interior(&player, &instances, &wmos, &world, &asset_server);
+    let interior = minimap_interior(&player, eye, &instances, &wmos, &world, &asset_server);
 
     // For the dots' indoor test; the branch below consumes `interior`.
     let player_indoors = interior.is_some();
@@ -469,13 +485,13 @@ fn emit_minimap(
             model,
             &world_from_local,
             instance,
-            player.pos,
+            eye,
             radius,
             in_group,
         );
         // Draw order (`0x4ebeb0`, keyed at `0x6d9e30`): ascending by `Zmidpoint − playerZ`, the
         // player's own group keyed `FLT_MAX`, so it draws last and no storey covers the room.
-        let player_z = bevy_to_wow(world_from_local.inverse().transform_point3(player.pos))[2];
+        let player_z = bevy_to_wow(world_from_local.inverse().transform_point3(eye))[2];
         let sort_key = |gi: usize| -> f32 {
             if gi == in_group {
                 f32::MAX
@@ -735,7 +751,7 @@ fn emit_minimap(
 fn feed_minimap_inside(
     mut hosted_vm: crate::script_calls::HostedVm,
     world: benilla_world::world_point::WorldPoint,
-    player: Res<Player>,
+    (player, subject): (Res<Player>, Option<Res<ViewSubject>>),
     instances: Query<(Entity, &WmoPortalInstance)>,
     wmos: Res<Assets<WmoModel>>,
     asset_server: Res<AssetServer>,
@@ -743,7 +759,9 @@ fn feed_minimap_inside(
     mut was_inside: Local<crate::ui_script::VmMemo<Option<bool>>>,
 ) {
     hosted_vm.run(|script| {
-        let inside = minimap_interior(&player, &instances, &wmos, &world, &asset_server).is_some();
+        let eye = minimap_eye(&player, subject.as_deref());
+        let inside =
+            minimap_interior(&player, eye, &instances, &wmos, &world, &asset_server).is_some();
         inside_res.0 = inside;
         let Some(script) = script else { return };
         if *was_inside.get(script) != Some(inside) {
@@ -867,7 +885,7 @@ fn feed_minimap_arrows(
     // The death stores, which the death calls write: the corpse is read before the Lua runs.
     mut vm: crate::script_calls::VmWith<Res<'static, crate::death::DeathNet>>,
     assets: Option<Res<MinimapAssets>>,
-    player: Res<Player>,
+    (player, subject): (Res<Player>, Option<Res<ViewSubject>>),
     map: Option<Res<CurrentMap>>,
     pois: Option<Res<crate::area_poi::AreaPoiRes>>,
     poi_marker: Res<crate::poi_marker::PoiMarker>,
@@ -910,7 +928,7 @@ fn feed_minimap_arrows(
         if assets.tex(MinimapArtSlot::Mask).is_none() || !player.active {
             return;
         }
-        let wow = bevy_to_wow(player.pos);
+        let wow = bevy_to_wow(minimap_eye(&player, subject.as_deref()));
         let (wx, wy) = (wow[0], wow[1]);
         let radius = script.minimap_radius_yd();
         let sel = blips::select_landmarks(
