@@ -1575,10 +1575,18 @@ fn reactivated_end(sc: &mut Scene, guid: u64, script: Option<&UiScript>) {
     match fields.created_as() {
         Some(ObjectType::Unit) => {
             reactivated_rebuild(sc, e, guid, &fields);
+            // Deviation: `CGUnit_C::PostUpdate` (`0x5fbe00`) starts no far sight, only a create's
+            // `PostInit` (`0x5fb880`) does, so a field set before its subject comes back from the
+            // released table never moves the camera. A spectator server that sets the field first
+            // and streams the subject after (cmangos-agentic's `.watch`) needs the arrival here
+            // too; vmangos defers the set past the stream and never meets the case.
+            far_sight_arrives(sc, guid);
             sc.field_notices.write(token_update(guid));
         }
         Some(ObjectType::Player) => {
             reactivated_rebuild(sc, e, guid, &fields);
+            // The unit's arrival, as above.
+            far_sight_arrives(sc, guid);
             sc.field_notices.write(token_update(guid));
             // `0x5deca1` → `0x4e85d0` mode 1.
             sc.group.member_object(guid, true);
