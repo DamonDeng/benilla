@@ -121,10 +121,13 @@ impl MemberPing {
 pub(super) fn feed_minimap_player(
     mut hosted_vm: crate::script_calls::HostedVm,
     player: Res<Player>,
+    subject: Res<crate::player::ViewSubject>,
 ) {
     hosted_vm.run(|script| {
         let Some(script) = script else { return };
-        let wow = bevy_to_wow(player.pos);
+        // The minimap's centre ([`super::minimap_eye`], a deviation): a ping on it lands where the
+        // map shows, the far-sight subject's surroundings while one is watched.
+        let wow = bevy_to_wow(super::minimap_eye(&player, &subject));
         script.set_minimap_player(player.active.then_some((wow[0], wow[1])));
     })
 }

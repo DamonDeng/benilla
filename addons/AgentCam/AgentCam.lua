@@ -1635,6 +1635,48 @@ SlashCmdList["AGENTCAM"] = function(msg)
 	end
 end
 
+------------------------------------------------------------------------------- world map
+
+-- While an agent is watched, the world map opens on its zone, by the zone name its U record
+-- carries (the client's own zone is the body's). Nil with no watch or no zone known yet.
+local function WatchedZone()
+	if active ~= "watch" or not current or not AgentCamObs_Get then return nil end
+	local o = AgentCamObs_Get(NameOf(current) or "")
+	return o and o.zone ~= "" and o.zone or nil
+end
+
+local mapZoneShown -- the zone name the map was last set to, so a reopen or a move re-selects
+local function MapToWatched()
+	local zone = WatchedZone()
+	if not zone or not WorldMapFrame or not WorldMapFrame:IsVisible() then return end
+	for c = 1, 2 do
+		local zones = { GetMapZones(c) }
+		for z = 1, table.getn(zones) do
+			if zones[z] == zone then
+				SetMapZoom(c, z)
+				mapZoneShown = zone
+				return
+			end
+		end
+	end
+end
+
+local mapHook = CreateFrame("Frame")
+mapHook.elapsed = 0
+mapHook:SetScript("OnUpdate", function()
+	mapHook.elapsed = mapHook.elapsed + arg1
+	if mapHook.elapsed < 0.5 then return end
+	mapHook.elapsed = 0
+	if not WorldMapFrame then return end
+	if not WorldMapFrame:IsVisible() then
+		mapZoneShown = nil
+		return
+	end
+	-- first frame open, or the watched agent changed zone (or a switch to another agent)
+	local zone = WatchedZone()
+	if zone and zone ~= mapZoneShown then MapToWatched() end
+end)
+
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
 loader:RegisterEvent("PLAYER_ENTERING_WORLD")

@@ -544,6 +544,8 @@ pub(crate) struct MapPositionLive<'w, 's> {
     me: Query<'w, 's, Entity, With<SelfPlayer>>,
     /// Our own position, which the arrow's projection reads too.
     player: Option<Res<'w, Player>>,
+    /// The far-sight subject, which stands in for our own position (`feed_world_map`'s deviation).
+    subject: Option<Res<'w, crate::player::ViewSubject>>,
     /// Each unit's position as of here, composed through its parents on demand.
     transforms: bevy::transform::helper::TransformHelper<'w, 's>,
     map: Option<Res<'w, CurrentMap>>,
@@ -569,7 +571,9 @@ impl MapPositionLive<'_, '_> {
         if held {
             let entity = entity?;
             let at = if self.me.single().ok() == Some(entity) {
-                self.player.as_deref()?.pos
+                // As the arrow's feed: the far-sight subject while there is one (a deviation).
+                let remote = self.subject.as_deref().and_then(|s| s.remote);
+                remote.map_or(self.player.as_deref()?.pos, |r| r.feet)
             } else {
                 self.transforms
                     .compute_global_transform(entity)
@@ -811,6 +815,7 @@ fn feed_world_map(
     mut vm: crate::script_calls::VmWith<crate::player::FollowedObject<'static, 'static>>,
     data: Option<Res<WorldMapUiData>>,
     player: Res<Player>,
+    subject: Res<crate::player::ViewSubject>,
     map: Option<Res<CurrentMap>>,
     committed: Res<crate::area::CommittedZone>,
     mut memo: Local<crate::ui_script::VmMemo<FeedMemos>>,
@@ -820,7 +825,11 @@ fn feed_world_map(
         let (Some(script), Some(data), Some(map)) = (script, data, map) else {
             return;
         };
-        let wow = bevy_to_wow(player.pos);
+        // Deviation: the reference projects the active player (`0x4a7c7c` reads only the followed
+        // object's facing), so far sight moves the arrow's facing alone. A spectator watches an
+        // agent far from its own body: the arrow stands on the far-sight subject while there is
+        // one, as the minimap's centre does (`crate::minimap`).
+        let wow = bevy_to_wow(subject.remote.map_or(player.pos, |r| r.feet));
         let (wx, wy) = (wow[0], wow[1]);
 
         // The resolver matches the rows against the stored zone `0xb4e314` (`0x4a6765`), which
