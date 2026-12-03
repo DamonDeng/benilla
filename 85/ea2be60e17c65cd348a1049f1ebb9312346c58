@@ -1,0 +1,25 @@
+addons/AgentCam/AgentCam.lua
+  s_5ac7986d5ef985::t_309e71741f5421 709-712,714-715,717
+  s_5ac7986d5ef985::t_0f3a80b1269464 35-42,44,160-164,178-179,182-183,344,346,671-708,713,716,718-722,732,836
+crates/benilla-app/src/net/objects/update.rs
+  s_5ac7986d5ef985::t_d6c158171c688b 1578-1582,1589
+  s_5ac7986d5ef985::t_1d797a80515cdc 1583,1588
+crates/benilla-app/src/player/world_focus.rs
+  s_5ac7986d5ef985::t_1025fdeb80aa7f 100-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85ea2be60e17c65cd348a1049f1ebb9312346c58",
+  "prompts": {},
+  "sessions": {
+    "s_5ac7986d5ef985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2ba1a78d-c9f0-4cba-84ce-36ed768bbe38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
