@@ -313,6 +313,18 @@ HANDLERS.X = function(f)
 	o.attackers, o.attackersAt = acc, GetTime()
 end
 
+-- M;name;mapId;x;y;z;facing;zoneId;zx;zy: where the agent stands, in world yards and as 0-1
+-- fractions on its zone's world map (empty in an instance). AgentCamMap draws from it.
+HANDLERS.M = function(f)
+	local o = Get(f[2])
+	o.pos = {
+		map = Num(f[3]), x = Num(f[4]), y = Num(f[5]), z = Num(f[6]), facing = Num(f[7]),
+		zoneId = Num(f[8]),
+		zx = f[9] ~= "" and tonumber(f[9]) or nil, zy = f[10] ~= "" and tonumber(f[10]) or nil,
+		t = GetTime(),
+	}
+end
+
 local function OnRecord(text)
 	local f = Split(text, ";")
 	local h = HANDLERS[f[1]]
@@ -697,7 +709,7 @@ local function Build()
 	panel.tgtAuraLabel = L("")
 	panel.tgtAuras = IconRow(panel, MAX_AURAS, 16, "AgentCamObsTgtAura")
 	-- Who is attacking the agent: server X records, else the combat log (name, spell, age).
-	panel.atkLabel = L("Atk")
+	panel.atkLabel = L("攻击")
 	panel.atk = {}
 	for i = 1, MAX_ATTACKERS do
 		local r = {}
@@ -715,10 +727,10 @@ local function Build()
 		r.age:SetWidth(24)
 		panel.atk[i] = r
 	end
-	panel.castLabel, panel.casts = L("Cast"), IconRow(panel, MAX_CASTS, SIZES.casts, "AgentCamObsCast")
-	panel.cdLabel, panel.cds = L("CD"), IconRow(panel, MAX_CDS, SIZES.cds, "AgentCamObsCD")
-	panel.buffLabel, panel.buffs = L("Buff"), IconRow(panel, MAX_AURAS, SIZES.buffs, "AgentCamObsBuff")
-	panel.debuffLabel, panel.debuffs = L("Debuff"), IconRow(panel, MAX_AURAS, SIZES.debuffs, "AgentCamObsDebuff")
+	panel.castLabel, panel.casts = L("施法"), IconRow(panel, MAX_CASTS, SIZES.casts, "AgentCamObsCast")
+	panel.cdLabel, panel.cds = L("冷却"), IconRow(panel, MAX_CDS, SIZES.cds, "AgentCamObsCD")
+	panel.buffLabel, panel.buffs = L("增益"), IconRow(panel, MAX_AURAS, SIZES.buffs, "AgentCamObsBuff")
+	panel.debuffLabel, panel.debuffs = L("减益"), IconRow(panel, MAX_AURAS, SIZES.debuffs, "AgentCamObsDebuff")
 	panel:Hide()
 end
 
@@ -753,8 +765,8 @@ local function FillAuras(row, list, isDebuff)
 			local left = a.ends and a.ends - GetTime()
 			b.text:SetText((a.stacks and a.stacks > 1) and a.stacks or "")
 			b.time:SetText((left and left > 0) and Short(left) or "")
-			b.tip = { a.spell or ("Spell " .. (a.id or "?")) }
-			if left and left > 0 then table.insert(b.tip, "Time left: " .. Short(left)) end
+			b.tip = { a.spell or ("法术 " .. (a.id or "?")) }
+			if left and left > 0 then table.insert(b.tip, "剩余时间：" .. Short(left)) end
 			if isDebuff then
 				-- no dispel type reaches us, so the stock "none" colour (BuffFrame.lua's DebuffTypeColor)
 				local c = DebuffTypeColor and DebuffTypeColor["none"] or { r = 0.8, g = 0, b = 0 }
@@ -771,7 +783,7 @@ end
 -- How old a value may get: past STALE_AFTER it draws at half alpha with "(stale Ns)", past
 -- GONE_AFTER it is not drawn at all; an unknown value is never drawn as a number or a bar.
 local STALE_AFTER, GONE_AFTER = 5, 15
-local RANKS = { e = "Elite", r = "Rare", R = "Rare Elite", b = "Boss" }
+local RANKS = { e = "精英", r = "稀有", R = "稀有精英", b = "首领" }
 
 local function HideTarget()
 	panel.tgtReact:Hide() panel.tgtHead:Hide() panel.tgtHp:Hide() panel.tgtMp:Hide() panel.tgtOf:Hide()
@@ -793,12 +805,12 @@ local function PaintTarget(o, y)
 	panel.tgtReact:ClearAllPoints()
 	panel.tgtReact:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y - 2)
 	panel.tgtReact:Show()
-	local head = tg.name .. (tg.level > 0 and ("  Lv" .. tg.level) or "  Lv??")
+	local head = tg.name .. (tg.level > 0 and ("  等级" .. tg.level) or "  等级??")
 	if RANKS[tg.rank] then head = head .. " " .. RANKS[tg.rank] end
 	if tg.ctype ~= "" then head = head .. " " .. tg.ctype end
-	if string.find(tg.flags, "d", 1, true) then head = head .. "  |cffff4040dead|r" end
-	if string.find(tg.flags, "t", 1, true) then head = head .. "  |cff909090tapped|r" end
-	if stale then head = head .. string.format("  |cff909090(stale %ds)|r", age) end
+	if string.find(tg.flags, "d", 1, true) then head = head .. "  |cffff4040死亡|r" end
+	if string.find(tg.flags, "t", 1, true) then head = head .. "  |cff909090已被占据|r" end
+	if stale then head = head .. string.format("  |cff909090（%d 秒未更新）|r", age) end
 	panel.tgtHead:SetText(head)
 	panel.tgtHead:ClearAllPoints()
 	panel.tgtHead:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 12, y)
@@ -810,7 +822,7 @@ local function PaintTarget(o, y)
 	if tg.hpMax > 0 then
 		local dead = string.find(tg.flags, "d", 1, true)
 		SetBar(panel.tgtHp, tg.hp, tg.hpMax, dead and 0.5 or 0.1, dead and 0.5 or 0.8, dead and 0.5 or 0.1,
-			dead and "dead" or (tg.hp .. " / " .. tg.hpMax))
+			dead and "死亡" or (tg.hp .. " / " .. tg.hpMax))
 		panel.tgtHp:SetAlpha(a)
 		panel.tgtHp:Show()
 	else
@@ -831,7 +843,7 @@ local function PaintTarget(o, y)
 	-- whom the target targets: the agent itself means it is fighting back
 	if tg.of then
 		local onAgent = Lower(tg.of) == Lower(o.name)
-		panel.tgtOf:SetText(onAgent and ("> |cffff6060" .. tg.of .. " (on the agent)|r") or ("> " .. tg.of))
+		panel.tgtOf:SetText(onAgent and ("> |cffff6060" .. tg.of .. "（即该角色）|r") or ("> " .. tg.of))
 		panel.tgtOf:ClearAllPoints()
 		panel.tgtOf:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y - 1)
 		panel.tgtOf:SetAlpha(a)
@@ -854,8 +866,8 @@ local function PaintTarget(o, y)
 				b.icon:SetTexture(e.a.icon or QUESTION)
 				b.text:SetText((e.a.stacks and e.a.stacks > 1) and e.a.stacks or "")
 				b.time:SetText((left and left > 0) and Short(left) or "")
-				b.tip = { e.a.spell or ("Spell " .. (e.a.id or "?")) }
-				if left and left > 0 then table.insert(b.tip, "Time left: " .. Short(left)) end
+				b.tip = { e.a.spell or ("法术 " .. (e.a.id or "?")) }
+				if left and left > 0 then table.insert(b.tip, "剩余时间：" .. Short(left)) end
 				if e.d then
 					local dc = DebuffTypeColor and DebuffTypeColor["none"] or { r = 0.8, g = 0, b = 0 }
 					b.border:SetVertexColor(dc.r, dc.g, dc.b)
@@ -937,7 +949,7 @@ local function Refresh()
 		panel.castIcon:Hide()
 		panel.cast:ClearAllPoints()
 		panel.cast:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y)
-		SetBar(panel.cast, 0, 1, 1, 0.7, 0, "|cff808080no agent: tick one in /ac config|r")
+		SetBar(panel.cast, 0, 1, 1, 0.7, 0, "|cff808080无角色：请在 /ac config 中勾选一个|r")
 		HideTarget()
 		PaintAttackers({}, 0)
 		panel:SetHeight(PAD * 2 + 14)
@@ -978,7 +990,7 @@ local function Refresh()
 	else
 		panel.castIcon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
 		panel.castIcon:SetAlpha(0.3)
-		SetBar(panel.cast, 0, 1, 1, 0.7, 0, "|cff808080not casting|r")
+		SetBar(panel.cast, 0, 1, 1, 0.7, 0, "|cff808080未在施法|r")
 	end
 	panel.castIcon:Show()
 	y = y - CAST_ICON - 6
@@ -1000,10 +1012,10 @@ local function Refresh()
 			if cs.state == "failed" then bt.icon:SetVertexColor(1, 0.3, 0.3) end
 			bt.text:SetText((cs.n and cs.n > 1) and cs.n or "")
 			bt.time:SetText(Short(GetTime() - cs.t))
-			bt.tip = { cs.spell or ("Spell " .. (cs.id or "?")) }
-			if cs.target then table.insert(bt.tip, "on " .. cs.target) end
-			if cs.n and cs.n > 1 then table.insert(bt.tip, cs.n .. " casts in a row") end
-			table.insert(bt.tip, (cs.state == "casting" and "casting, " or cs.state == "failed" and ("failed" .. (cs.reason and (" (" .. cs.reason .. ")") or "") .. ", ") or "") .. math.floor(GetTime() - cs.t) .. "s ago")
+			bt.tip = { cs.spell or ("法术 " .. (cs.id or "?")) }
+			if cs.target then table.insert(bt.tip, "目标：" .. cs.target) end
+			if cs.n and cs.n > 1 then table.insert(bt.tip, "连续施放 " .. cs.n .. " 次") end
+			table.insert(bt.tip, (cs.state == "casting" and "施法中，" or cs.state == "failed" and ("失败" .. (cs.reason and ("（" .. cs.reason .. "）") or "") .. "，") or "") .. math.floor(GetTime() - cs.t) .. " 秒前")
 		end
 	end
 	y = Section(panel.castLabel, panel.casts, SIZES.casts, nc, y)
@@ -1030,7 +1042,7 @@ local function Refresh()
 			local left = cd.start + cd.dur - GetTime()
 			bt.text:SetText("")
 			bt.time:SetText(Short(left))
-			bt.tip = { cd.spell or "?", "Ready in " .. Short(left) }
+			bt.tip = { cd.spell or "?", "冷却剩余：" .. Short(left) }
 		else
 			bt.cdStart = nil
 		end
@@ -1105,14 +1117,14 @@ function AgentCamObs_Toggle(arg)
 	end
 	if low == "lock" or low == "unlock" then
 		odb.locked = (low == "lock") or nil
-		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r: observe panel " .. (odb.locked and "locked" or "unlocked"))
+		DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r: 观察面板已" .. (odb.locked and "锁定" or "解锁"))
 		return
 	end
 	local _, _, sc = string.find(low, "^scale%s*([%d%.]+)$")
 	if sc then
 		local v = tonumber(sc)
 		if not v or v < 0.5 or v > 2 then
-			DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r: scale 0.5 - 2.0")
+			DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r: 缩放范围 0.5 - 2.0")
 			return
 		end
 		odb.scale = v
