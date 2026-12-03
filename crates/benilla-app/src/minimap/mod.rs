@@ -357,8 +357,10 @@ fn minimap_interior<'a>(
 /// A spectator watches an agent far from its own body, and a map of the body's surroundings tells
 /// it nothing; the tiles, the interior, the landmarks, the rim arrows and the dots follow the
 /// subject instead.
-pub(super) fn minimap_eye(player: &Player, subject: &ViewSubject) -> Vec3 {
-    subject.remote.map_or(player.pos, |r| r.feet)
+pub(super) fn minimap_eye(player: &Player, subject: Option<&ViewSubject>) -> Vec3 {
+    subject
+        .and_then(|s| s.remote)
+        .map_or(player.pos, |r| r.feet)
 }
 
 /// Fill the widget hole: the tiles masked to the circle, then the landmark icons and the dots, at
@@ -369,7 +371,7 @@ fn emit_minimap(
     mut cache: ResMut<MinimapTileCache>,
     map: Option<Res<CurrentMap>>,
     catalog: Option<Res<MapCatalogRes>>,
-    (player, subject): (Res<Player>, Res<ViewSubject>),
+    (player, subject): (Res<Player>, Option<Res<ViewSubject>>),
     lighting: Option<Res<benilla_world::lighting::WowLighting>>,
     instances: Query<(Entity, &WmoPortalInstance)>,
     wmos: Res<Assets<WmoModel>>,
@@ -424,7 +426,7 @@ fn emit_minimap(
     let inside_zoom = zoom_override.unwrap_or(slot.inside_zoom);
     let center = (slot.rect.min + slot.rect.max) * 0.5;
 
-    let eye = minimap_eye(&player, &subject);
+    let eye = minimap_eye(&player, subject.as_deref());
     let wow = bevy_to_wow(eye);
     let (wx, wy) = (wow[0], wow[1]);
     // The drawn family's world-to-px scale, for the point blips drawn after the tiles.
@@ -749,7 +751,7 @@ fn emit_minimap(
 fn feed_minimap_inside(
     mut hosted_vm: crate::script_calls::HostedVm,
     world: benilla_world::world_point::WorldPoint,
-    (player, subject): (Res<Player>, Res<ViewSubject>),
+    (player, subject): (Res<Player>, Option<Res<ViewSubject>>),
     instances: Query<(Entity, &WmoPortalInstance)>,
     wmos: Res<Assets<WmoModel>>,
     asset_server: Res<AssetServer>,
@@ -757,7 +759,7 @@ fn feed_minimap_inside(
     mut was_inside: Local<crate::ui_script::VmMemo<Option<bool>>>,
 ) {
     hosted_vm.run(|script| {
-        let eye = minimap_eye(&player, &subject);
+        let eye = minimap_eye(&player, subject.as_deref());
         let inside =
             minimap_interior(&player, eye, &instances, &wmos, &world, &asset_server).is_some();
         inside_res.0 = inside;
@@ -883,7 +885,7 @@ fn feed_minimap_arrows(
     // The death stores, which the death calls write: the corpse is read before the Lua runs.
     mut vm: crate::script_calls::VmWith<Res<'static, crate::death::DeathNet>>,
     assets: Option<Res<MinimapAssets>>,
-    (player, subject): (Res<Player>, Res<ViewSubject>),
+    (player, subject): (Res<Player>, Option<Res<ViewSubject>>),
     map: Option<Res<CurrentMap>>,
     pois: Option<Res<crate::area_poi::AreaPoiRes>>,
     poi_marker: Res<crate::poi_marker::PoiMarker>,
@@ -926,7 +928,7 @@ fn feed_minimap_arrows(
         if assets.tex(MinimapArtSlot::Mask).is_none() || !player.active {
             return;
         }
-        let wow = bevy_to_wow(minimap_eye(&player, &subject));
+        let wow = bevy_to_wow(minimap_eye(&player, subject.as_deref()));
         let (wx, wy) = (wow[0], wow[1]);
         let radius = script.minimap_radius_yd();
         let sel = blips::select_landmarks(

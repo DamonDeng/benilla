@@ -815,7 +815,7 @@ fn feed_world_map(
     mut vm: crate::script_calls::VmWith<crate::player::FollowedObject<'static, 'static>>,
     data: Option<Res<WorldMapUiData>>,
     player: Res<Player>,
-    subject: Res<crate::player::ViewSubject>,
+    subject: Option<Res<crate::player::ViewSubject>>,
     map: Option<Res<CurrentMap>>,
     committed: Res<crate::area::CommittedZone>,
     mut memo: Local<crate::ui_script::VmMemo<FeedMemos>>,
@@ -829,7 +829,8 @@ fn feed_world_map(
         // object's facing), so far sight moves the arrow's facing alone. A spectator watches an
         // agent far from its own body: the arrow stands on the far-sight subject while there is
         // one, as the minimap's centre does (`crate::minimap`).
-        let wow = bevy_to_wow(subject.remote.map_or(player.pos, |r| r.feet));
+        let remote = subject.as_deref().and_then(|s| s.remote);
+        let wow = bevy_to_wow(remote.map_or(player.pos, |r| r.feet));
         let (wx, wy) = (wow[0], wow[1]);
 
         // The resolver matches the rows against the stored zone `0xb4e314` (`0x4a6765`), which
