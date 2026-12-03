@@ -1,0 +1,29 @@
+addons/AgentCam/OBS_SERVER_WATCH.md
+  s_5ac7986d5ef985::t_0fa159a5123ebe 1-114
+crates/benilla-app/src/ui_world_map.rs
+  s_5ac7986d5ef985::t_c5726d4284f081 547-548,574-576
+  s_5ac7986d5ef985::t_cf3073b01c83c8 818,828-832
+addons/AgentCam/AgentCam.lua
+  s_5ac7986d5ef985::t_6df11a8b6c24bd 1638-1679
+crates/benilla-app/src/minimap/mod.rs
+  s_5ac7986d5ef985::t_c731261b7592f9 35,360
+  s_5ac7986d5ef985::t_712b84c4fe6c4b 324,333,352-359,361-363,372,427-428,435,486,492,752,760-762,886,929
+crates/benilla-app/src/minimap/ping.rs
+  s_5ac7986d5ef985::t_c731261b7592f9 124,128-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b40092cc629f21a7f32bde21c50f5e10a4a6204",
+  "prompts": {},
+  "sessions": {
+    "s_5ac7986d5ef985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2ba1a78d-c9f0-4cba-84ce-36ed768bbe38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
