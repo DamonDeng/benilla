@@ -13,21 +13,21 @@ local DEFAULT_ON = 4 -- slots ticked on a fresh install
 local APPEAR_DEBOUNCE = 2 -- seconds; see Appear
 
 BINDING_HEADER_AGENTCAM = "AgentCam"
-BINDING_NAME_AGENTCAM_1 = "View agent 1 (panel order)"
-BINDING_NAME_AGENTCAM_2 = "View agent 2 (panel order)"
-BINDING_NAME_AGENTCAM_3 = "View agent 3 (panel order)"
-BINDING_NAME_AGENTCAM_4 = "View agent 4 (panel order)"
-BINDING_NAME_AGENTCAM_5 = "View agent 5 (panel order)"
-BINDING_NAME_AGENTCAM_NEXT = "View next agent"
-BINDING_NAME_AGENTCAM_PREV = "View previous agent"
-BINDING_NAME_AGENTCAM_RESET = "Back to my own view"
-BINDING_NAME_AGENTCAM_AUTO = "Toggle auto director"
-BINDING_NAME_AGENTCAM_GOTARGET = "Teleport to target player"
-BINDING_NAME_AGENTCAM_CAM = "Toggle far camera"
-BINDING_NAME_AGENTCAM_INVIS = "Toggle GM mode + invisibility"
-BINDING_NAME_AGENTCAM_GM = "Toggle GM mode + invisibility"
-BINDING_NAME_AGENTCAM_SHOT = "Screenshot with caption"
-BINDING_NAME_AGENTCAM_OBS = "Toggle the observe panel"
+BINDING_NAME_AGENTCAM_1 = "观察角色 1（面板顺序）"
+BINDING_NAME_AGENTCAM_2 = "观察角色 2（面板顺序）"
+BINDING_NAME_AGENTCAM_3 = "观察角色 3（面板顺序）"
+BINDING_NAME_AGENTCAM_4 = "观察角色 4（面板顺序）"
+BINDING_NAME_AGENTCAM_5 = "观察角色 5（面板顺序）"
+BINDING_NAME_AGENTCAM_NEXT = "观察下一个角色"
+BINDING_NAME_AGENTCAM_PREV = "观察上一个角色"
+BINDING_NAME_AGENTCAM_RESET = "返回自己的视角"
+BINDING_NAME_AGENTCAM_AUTO = "开关自动导播"
+BINDING_NAME_AGENTCAM_GOTARGET = "传送到目标玩家"
+BINDING_NAME_AGENTCAM_CAM = "开关远景镜头"
+BINDING_NAME_AGENTCAM_INVIS = "开关 GM 模式 + 隐身"
+BINDING_NAME_AGENTCAM_GM = "开关 GM 模式 + 隐身"
+BINDING_NAME_AGENTCAM_SHOT = "带说明的截图"
+BINDING_NAME_AGENTCAM_OBS = "开关观察面板"
 
 local db -- AgentCamDB after load
 local current -- slot (1..MAX_AGENTS) of the agent being viewed, or nil
@@ -59,7 +59,7 @@ end
 -- True (and says so) when the addon is switched off in its settings.
 local function Off()
 	if db and db.enabled == false then
-		Print("disabled - tick Enable in /ac config")
+		Print("已停用 - 请在 /ac config 中勾选启用")
 		return true
 	end
 end
@@ -124,6 +124,15 @@ local function EnsureInvisible()
 	end
 end
 
+-- The server's .unwatch hands the body back without GM mode's protection until the next .watch
+-- (its faction template leaves GM's 35 with no "GM mode is OFF" line), and creatures near the
+-- body attack it. Every .unwatch is followed at once by both GM commands again.
+local function Unwatch()
+	Cmd(".unwatch")
+	Cmd(".gm on")
+	Cmd(".gm visible off")
+end
+
 ------------------------------------------------------------------------------- UI refresh
 
 local LayoutPanel -- defined with the frame
@@ -132,13 +141,13 @@ local UpdateAutoText -- defined with the auto director
 local function UpdateButtons()
 	if not frame then return end
 	if Subscribe then Subscribe() end
-	frame.title:SetText(team and ("|cff33ff99Team|r " .. team.lead) or "AgentCam")
+	frame.title:SetText(team and ("|cff33ff99队伍|r " .. team.lead) or "AgentCam")
 	frame.teamButton:SetOn(team ~= nil)
 	LayoutPanel()
 	frame.autoButton:SetOn(db.auto)
 	frame.camButton:SetOn(db.farCam)
 	frame.gmButton:SetOn(gmOn ~= false and invisible == true)
-	local status = (current and active == "watch") and ("watching " .. (NameOf(current) or "?")) or "click a name to watch"
+	local status = (current and active == "watch") and ("正在观察 " .. (NameOf(current) or "?")) or "点击名字进行观察"
 	frame.statusBase = status
 	frame.statusText:SetText(status)
 	UpdateAutoText(true)
@@ -149,7 +158,7 @@ end
 
 -- Undo whatever is engaged, so the next action starts from your own body and camera.
 local function Release()
-	if active == "watch" then Cmd(".unwatch") end
+	if active == "watch" then Unwatch() end
 	watchRetry = nil
 	active = nil
 end
@@ -166,7 +175,7 @@ function AgentCam_Switch(i)
 	if Off() then return end
 	local name = NameOf(i)
 	if not name or name == "" then
-		Print("slot " .. i .. " has no name; set it in /ac config")
+		Print("栏位 " .. i .. " 没有名字，请在 /ac config 中设置")
 		return
 	end
 	if AgentCamObs_Toggle then AgentCamObs_Toggle("auto") end -- the observe panel follows this agent
@@ -174,7 +183,7 @@ function AgentCam_Switch(i)
 	autoElapsed = 0
 	local was = active == "watch" and current and NameOf(current)
 	if not was or Lower(was) ~= Lower(name) then
-		Cmd(".unwatch")
+		Unwatch()
 		watchRetry = { name = name, phase = "clear", dueAt = GetTime() + WATCH_CLEAR_WAIT,
 			unwatches = 1, tries = 0 }
 	else
@@ -184,7 +193,7 @@ function AgentCam_Switch(i)
 	end
 	active, current = "watch", i
 	UpdateButtons()
-	Print("watching " .. name)
+	Print("正在观察 " .. name)
 end
 
 -- The slot `step` places after the current one in the panel order, or nil with nothing ticked.
@@ -205,7 +214,7 @@ function AgentCam_Cycle(step)
 	if Off() then return end
 	local slot = StepSlot(step)
 	if not slot then
-		Print("no agents ticked - pick some in /ac config")
+		Print("未勾选任何角色 - 请在 /ac config 中选择")
 		return
 	end
 	AgentCam_Switch(slot)
@@ -216,23 +225,36 @@ function AgentCam_SwitchNth(n)
 	if Off() then return end
 	local slot = NthActive(n)
 	if not slot then
-		Print("no agent #" .. n .. " on the panel")
+		Print("面板上没有第 " .. n .. " 个角色")
 		return
 	end
 	AgentCam_Switch(slot)
 end
 
 -- current slot and what is engaged (for tests).
+-- The name of the agent a .watch is engaged on, or nil (AgentCamMap draws around it).
+function AgentCam_WatchedName()
+	if active ~= "watch" or not current then return nil end
+	local n = NameOf(current)
+	return n ~= "" and n or nil
+end
+
 function AgentCam_State()
 	return current, active
 end
 
+-- Back to the body keeps the spectator hidden: GM mode on and invisible, asked again with the
+-- .unwatch and checked once more a moment later, as the server's replies may lag the release.
+local keepHiddenAt -- GetTime() at which to check the two states again, or nil
 function AgentCam_Reset()
 	if Off() then return end
 	Release()
+	Cmd(".gm on")
+	Cmd(".gm visible off")
+	keepHiddenAt = GetTime() + 2
 	current = nil
 	UpdateButtons()
-	Print("back to my own view")
+	Print("已返回自己的视角")
 end
 
 ------------------------------------------------------------------------------- teleport
@@ -244,7 +266,7 @@ function AgentCam_Teleport(i)
 	if not name or name == "" then return end
 	EnsureInvisible()
 	Appear(name)
-	Print("teleporting to " .. name)
+	Print("正在传送到 " .. name)
 end
 
 -- Teleport your body to a player: agent index, any player name, or (no arg) your target.
@@ -255,20 +277,20 @@ function AgentCam_Go(who)
 	if n then
 		local slot = NthActive(n)
 		if not slot then
-			Print("no agent #" .. n .. " on the panel")
+			Print("面板上没有第 " .. n .. " 个角色")
 			return
 		end
 		name = NameOf(slot)
 	elseif not who or who == "" then
 		if not UnitExists("target") or not UnitIsPlayer("target") then
-			Print("target a player first, or /ac go <name>")
+			Print("请先选中一个玩家，或使用 /ac go <name>")
 			return
 		end
 		name = UnitName("target")
 	end
 	EnsureInvisible()
 	Appear(name)
-	Print("teleporting to " .. name)
+	Print("正在传送到 " .. name)
 end
 
 ------------------------------------------------------------------------------- tools
@@ -284,8 +306,8 @@ function AgentCam_ToggleAuto(secs)
 	end
 	autoElapsed = 0
 	UpdateButtons()
-	Print(db.auto and ("auto director on, every " .. db.autoInterval .. "s (holds while the agent fights)")
-		or "auto director off")
+	Print(db.auto and ("自动导播已开启，每 " .. db.autoInterval .. " 秒切换（角色战斗时保持）")
+		or "自动导播已关闭")
 end
 
 local function ApplyCamera()
@@ -304,7 +326,7 @@ function AgentCam_ToggleCamera()
 	db.farCam = not db.farCam
 	ApplyCamera()
 	UpdateButtons()
-	Print(db.farCam and "far camera (50 yd)" or "normal camera")
+	Print(db.farCam and "远景镜头（50 码）" or "普通镜头")
 end
 
 -- GM mode and invisibility as one switch: both on, or both off. A mixed or unknown state (one
@@ -314,7 +336,7 @@ function AgentCam_ToggleGMInvis()
 	if gmOn ~= false and invisible == true then
 		Cmd(".gm visible on") -- visibility first: it is a GM-mode command
 		Cmd(".gm off")
-		Print("GM mode off and visible: players see you, monsters can attack you")
+		Print("GM 模式已关闭且可见：玩家能看到你，怪物可以攻击你")
 	else
 		Cmd(".gm on")
 		Cmd(".gm visible off")
@@ -350,7 +372,7 @@ local function OnServerLine()
 	if gone then obsMissing[Lower(gone)] = true end
 	if arg1 == "There is no such command" and GetTime() - obsSentAt < 3 and not obsUnsupported then
 		obsUnsupported = true
-		Print("the server does not accept .obs for this account (\"There is no such command\"): no WOWOBS subscription, the bars stay empty. /ac obs retry after the server is updated")
+		Print("服务器不接受此账号的 .obs 命令（\"There is no such command\"）：无法订阅 WOWOBS，状态条将保持为空。服务器更新后请使用 /ac obs retry")
 	end
 	local f = arg1 and SERVER_STATE[arg1]
 	if f then
@@ -544,7 +566,7 @@ function AgentCam_Team(name)
 		if team then name = nil
 		elseif UnitExists("target") and UnitIsPlayer("target") then name = UnitName("target")
 		else
-			Print("target a player first, or /ac team <name>")
+			Print("请先选中一个玩家，或使用 /ac team <name>")
 			return
 		end
 	end
@@ -552,12 +574,12 @@ function AgentCam_Team(name)
 		Release()
 		current = nil
 		team = nil
-		Print("back to your agents")
+		Print("已返回你的角色列表")
 	elseif name ~= "off" then
 		Release()
 		current = nil
 		team = { lead = name, members = { name } }
-		Print("team view: " .. name .. "'s group (subscribing with .obs)")
+		Print("队伍视图：" .. name .. " 的队伍（正在通过 .obs 订阅）")
 	end
 	UpdateButtons()
 end
@@ -617,11 +639,11 @@ UpdateAutoText = function(force, dt)
 	local left = math.max(0, math.ceil(db.autoInterval - autoElapsed))
 	local nextSlot = StepSlot(1)
 	if autoHolding and current then
-		frame.statusText:SetText("|cffff8000holding:|r " .. NameOf(current) .. " is fighting")
+		frame.statusText:SetText("|cffff8000保持：|r" .. NameOf(current) .. " 正在战斗")
 	elseif nextSlot then
-		frame.statusText:SetText("next: |cffffffff" .. NameOf(nextSlot) .. "|r in " .. left .. "s")
+		frame.statusText:SetText("下一个：|cffffffff" .. NameOf(nextSlot) .. "|r，" .. left .. " 秒后")
 	else
-		frame.statusText:SetText("auto: no agents ticked")
+		frame.statusText:SetText("自动导播：未勾选角色")
 	end
 end
 
@@ -632,12 +654,12 @@ end
 
 local function UnitLine(unit)
 	local lvl = UnitLevel(unit)
-	local s = (UnitName(unit) or "?") .. "  L" .. ((lvl and lvl > 0) and lvl or "??") ..
-		"  HP " .. Pct(UnitHealth(unit), UnitHealthMax(unit))
+	local s = (UnitName(unit) or "?") .. "  等级" .. ((lvl and lvl > 0) and lvl or "??") ..
+		"  生命 " .. Pct(UnitHealth(unit), UnitHealthMax(unit))
 	if UnitManaMax(unit) and UnitManaMax(unit) > 0 then
-		s = s .. "  MP " .. Pct(UnitMana(unit), UnitManaMax(unit))
+		s = s .. "  法力 " .. Pct(UnitMana(unit), UnitManaMax(unit))
 	end
-	if UnitIsDead(unit) then s = s .. "  |cffff4040DEAD|r" end
+	if UnitIsDead(unit) then s = s .. "  |cffff4040死亡|r" end
 	return s
 end
 
@@ -657,12 +679,12 @@ local function TickInfo()
 		return
 	end
 	local line1 = UnitLine("target")
-	if UnitAffectingCombat("target") then line1 = line1 .. "  |cffff8000[combat]|r" end
+	if UnitAffectingCombat("target") then line1 = line1 .. "  |cffff8000[战斗中]|r" end
 	info.line1:SetText(line1)
 	if UnitExists("targettarget") and not UnitIsUnit("targettarget", "target") then
 		info.line2:SetText("> " .. UnitLine("targettarget"))
 	else
-		info.line2:SetText("|cff808080no target|r")
+		info.line2:SetText("|cff808080无目标|r")
 	end
 	info:Show()
 end
@@ -689,7 +711,7 @@ local function TickSwitch()
 			w.phase, w.dueAt = "wait", now + WATCH_AFTER_CLEAR
 		elseif now >= w.dueAt then
 			if w.unwatches < UNWATCH_MAX then
-				Cmd(".unwatch")
+				Unwatch()
 				w.unwatches, w.dueAt = w.unwatches + 1, now + WATCH_CLEAR_WAIT
 			else
 				w.phase, w.dueAt = "wait", now
@@ -698,7 +720,7 @@ local function TickSwitch()
 	elseif w.phase == "wait" then
 		if not FarSightOff() and w.unwatches < UNWATCH_MAX then
 			-- an earlier watch's set landed meanwhile: clear it first
-			Cmd(".unwatch")
+			Unwatch()
 			w.phase, w.unwatches, w.dueAt = "clear", w.unwatches + 1, now + WATCH_CLEAR_WAIT
 		elseif now >= w.dueAt then
 			Cmd(".watch " .. w.name)
@@ -711,10 +733,10 @@ local function TickSwitch()
 			-- second .watch of the same agent makes no field edge. Go round again from the
 			-- .unwatch, so the field goes 0 and then the agent, now streamed.
 			w.tries = w.tries + 1
-			Cmd(".unwatch")
+			Unwatch()
 			w.phase, w.unwatches, w.dueAt = "clear", 1, now + WATCH_CLEAR_WAIT
 		else
-			if FarSightOff() then Print("could not get the view onto " .. w.name .. "; click it again") end
+			if FarSightOff() then Print("无法将视角切换到 " .. w.name .. "，请再点击一次") end
 			watchRetry = nil
 		end
 	end
@@ -730,6 +752,13 @@ local function OnUpdate()
 	if db.auto then TickAuto() end
 	TickResubscribe(arg1)
 	TickSwitch()
+	if keepHiddenAt and GetTime() >= keepHiddenAt then
+		keepHiddenAt = nil
+		if gmOn == false or invisible == false then
+			Cmd(".gm on")
+			Cmd(".gm visible off")
+		end
+	end
 	UpdateAutoText(false, arg1)
 	TickInfo()
 end
@@ -816,7 +845,7 @@ local function IconButton(name, x, y, texture, title, desc, key, onClick, toggle
 		GameTooltip:SetOwner(this, "ANCHOR_LEFT")
 		GameTooltip:SetText(title)
 		GameTooltip:AddLine(desc, 1, 1, 1, 1)
-		if key then GameTooltip:AddLine("Key: " .. key, 0.5, 0.8, 1) end
+		if key then GameTooltip:AddLine("按键：" .. key, 0.5, 0.8, 1) end
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -853,7 +882,7 @@ local function BuildFrame()
 	gear:SetScript("OnClick", function() AgentCam_ToggleConfig() end)
 	gear:SetScript("OnEnter", function()
 		GameTooltip:SetOwner(this, "ANCHOR_LEFT")
-		GameTooltip:SetText("Settings")
+		GameTooltip:SetText("设置")
 		GameTooltip:AddLine("/ac config", 0.5, 0.8, 1)
 		GameTooltip:Show()
 	end)
@@ -873,8 +902,8 @@ local function BuildFrame()
 	obsBtn:SetScript("OnClick", function() if AgentCamObs_Toggle then AgentCamObs_Toggle() end end)
 	obsBtn:SetScript("OnEnter", function()
 		GameTooltip:SetOwner(this, "ANCHOR_LEFT")
-		GameTooltip:SetText("Observe panel")
-		GameTooltip:AddLine("The viewed agent: health, power, experience, casts, cooldowns, buffs, its group.", 1, 1, 1, 1)
+		GameTooltip:SetText("观察面板")
+		GameTooltip:AddLine("当前观察的角色：生命、能量、经验、施法、冷却、增益效果及其队伍。", 1, 1, 1, 1)
 		GameTooltip:AddLine("/ac obs", 0.5, 0.8, 1)
 		GameTooltip:Show()
 	end)
@@ -890,7 +919,7 @@ local function BuildFrame()
 	mini:SetScript("OnClick", function() AgentCam_ToggleCollapsed() end)
 	mini:SetScript("OnEnter", function()
 		GameTooltip:SetOwner(this, "ANCHOR_LEFT")
-		GameTooltip:SetText(db.collapsed and "Expand" or "Minimize")
+		GameTooltip:SetText(db.collapsed and "展开" or "最小化")
 		GameTooltip:AddLine("/ac min", 0.5, 0.8, 1)
 		GameTooltip:Show()
 	end)
@@ -900,8 +929,8 @@ local function BuildFrame()
 	-- One row per possible slot; LayoutPanel shows the active ones in order. A row is the name
 	-- (click: watch it) and two actions aimed at that agent alone.
 	local ROW_ACTIONS = {
-		{ "watch", ICONS.watch, "Watch", "The server's .watch: the camera follows it, across maps too. Same as clicking the name." },
-		{ "go", ICONS.go, "Teleport", "Teleport beside it; your camera stays yours." },
+		{ "watch", ICONS.watch, "观察", "服务器的 .watch：镜头跟随该角色，跨地图也有效。与点击名字相同。" },
+		{ "go", ICONS.go, "传送", "传送到该角色身旁；镜头仍是你自己的。" },
 	}
 	local nameW = inner - table.getn(ROW_ACTIONS) * (RI + 2)
 	for i = 1, MAX_AGENTS do
@@ -933,18 +962,18 @@ local function BuildFrame()
 			GameTooltip:SetOwner(this, "ANCHOR_LEFT")
 			GameTooltip:SetText(NameOf(slot) or "?")
 			if st then
-				local power = ({ [0] = "Mana", [1] = "Rage", [3] = "Energy" })[st.ptype] or "Power"
-				GameTooltip:AddLine("HP " .. st.hp .. " / " .. st.hpMax .. (st.dead and "  (dead)" or "") .. (st.offline and "  (offline)" or ""), 0.4, 1, 0.4)
+				local power = ({ [0] = "法力", [1] = "怒气", [3] = "能量" })[st.ptype] or "能量值"
+				GameTooltip:AddLine("生命 " .. st.hp .. " / " .. st.hpMax .. (st.dead and "  （死亡）" or "") .. (st.offline and "  （离线）" or ""), 0.4, 1, 0.4)
 				if st.mpMax and st.mpMax > 0 then
 					GameTooltip:AddLine(power .. " " .. st.mp .. " / " .. st.mpMax, 0.5, 0.7, 1)
 				end
 				local x = xps[Lower(NameOf(slot))]
 				if x then
-					GameTooltip:AddLine(string.format("XP %d / %d (%d%%)", x.xp, x.xpMax, math.floor(100 * x.xp / x.xpMax)), 0.75, 0.5, 1)
+					GameTooltip:AddLine(string.format("经验 %d / %d (%d%%)", x.xp, x.xpMax, math.floor(100 * x.xp / x.xpMax)), 0.75, 0.5, 1)
 				end
-				GameTooltip:AddLine("seen " .. math.floor(GetTime() - st.t) .. "s ago", 0.7, 0.7, 0.7)
+				GameTooltip:AddLine(math.floor(GetTime() - st.t) .. " 秒前更新", 0.7, 0.7, 0.7)
 			else
-				GameTooltip:AddLine("no server data yet (WOWOBS)", 0.7, 0.7, 0.7)
+				GameTooltip:AddLine("暂无服务器数据（WOWOBS）", 0.7, 0.7, 0.7)
 			end
 			GameTooltip:Show()
 		end)
@@ -985,7 +1014,7 @@ local function BuildFrame()
 	end
 	frame.emptyText = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	frame.emptyText:SetPoint("TOP", frame, "TOP", 0, -30)
-	frame.emptyText:SetText("No agents ticked.\nOpen settings (gear).")
+	frame.emptyText:SetText("未勾选任何角色。\n请打开设置（齿轮）。")
 
 	-- One row of tools under the list (hover for a tooltip).
 	tools = CreateFrame("Frame", nil, frame)
@@ -993,22 +1022,22 @@ local function BuildFrame()
 	tools:SetHeight(ICON + 4)
 	local gap = (inner - 7 * ICON) / 6
 	local function Col(k) return PAD + (k - 1) * (ICON + gap) end
-	IconButton("AgentCamButtonMe", Col(1), 0, ICONS.me, "Back to me", "Return the camera to your own body.",
+	IconButton("AgentCamButtonMe", Col(1), 0, ICONS.me, "回到自己", "将镜头切回你自己身上。",
 		"Alt-0", AgentCam_Reset)
-	frame.autoButton = IconButton("AgentCamAuto", Col(2), 0, ICONS.auto, "Auto director",
-		"Cycle through the ticked agents every few seconds (in the default mode); holds while one is fighting. /ac auto <secs>.",
+	frame.autoButton = IconButton("AgentCamAuto", Col(2), 0, ICONS.auto, "自动导播",
+		"每隔几秒轮流切换已勾选的角色（默认模式下）；有角色在战斗时保持不切。/ac auto <secs>。",
 		"Alt-A", function() AgentCam_ToggleAuto() end, true)
-	frame.camButton = IconButton("AgentCamCam", Col(3), 0, ICONS.cam, "Far camera",
-		"Let the camera zoom out to 50 yards.", "Alt-C", AgentCam_ToggleCamera, true)
-	frame.gmButton = IconButton("AgentCamGM", Col(4), 0, ICONS.gm, "GM mode + invisibility",
-		"Lit: GM mode on and invisible (.gm on, .gm visible off). Grey: both off, a visible normal player that monsters can attack. One click switches both.",
+	frame.camButton = IconButton("AgentCamCam", Col(3), 0, ICONS.cam, "远景镜头",
+		"让镜头最远可拉到 50 码。", "Alt-C", AgentCam_ToggleCamera, true)
+	frame.gmButton = IconButton("AgentCamGM", Col(4), 0, ICONS.gm, "GM 模式 + 隐身",
+		"点亮：GM 模式开启并隐身（.gm on，.gm visible off）。灰色：两者都关闭，作为可见的普通玩家，怪物可以攻击你。点击一次同时切换两者。",
 		"Alt-H / Alt-V", AgentCam_ToggleGMInvis, true)
-	frame.teamButton = IconButton("AgentCamTeam", Col(5), 0, ICONS.team, "Team view",
-		"Target a player and click: the list shows that player's group (subscribed with .obs), each member's bars from the server. Click again: back to your agents. /ac team <name>.",
+	frame.teamButton = IconButton("AgentCamTeam", Col(5), 0, ICONS.team, "队伍视图",
+		"选中一个玩家后点击：列表显示该玩家的队伍（通过 .obs 订阅），每个成员的状态条来自服务器。再次点击：返回你的角色列表。/ac team <name>。",
 		nil, function() AgentCam_Team() end, true)
-	IconButton("AgentCamShot", Col(6), 0, ICONS.shot, "Screenshot",
-		"Print time, agent and zone to chat, then take a screenshot.", "Alt-S", AgentCam_Screenshot)
-	IconButton("AgentCamDismount", Col(7), 0, ICONS.dismount, "Dismount", "Send .dismount.", nil,
+	IconButton("AgentCamShot", Col(6), 0, ICONS.shot, "截图",
+		"将时间、角色和区域输出到聊天框，然后截图。", "Alt-S", AgentCam_Screenshot)
+	IconButton("AgentCamDismount", Col(7), 0, ICONS.dismount, "解散坐骑", "发送 .dismount。", nil,
 		function() Cmd(".dismount") end)
 
 	-- How many listed agents the server is feeding (a U record in the last STALE seconds):
@@ -1119,14 +1148,14 @@ local function BuildFrame()
 	grip:SetScript("OnClick", function()
 		if arg1 == "RightButton" then
 			db.width = nil
-			Print("panel width: fitted to the names")
+			Print("面板宽度：已适应名字长度")
 			UpdateButtons()
 		end
 	end)
 	grip:SetScript("OnEnter", function()
 		GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
-		GameTooltip:SetText("Resize")
-		GameTooltip:AddLine("Drag to set the width; right-click to fit the names.", 1, 1, 1, 1)
+		GameTooltip:SetText("调整大小")
+		GameTooltip:AddLine("拖动以设置宽度；右键点击以适应名字长度。", 1, 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1161,7 +1190,7 @@ local function BuildFrame()
 				local c = POWER_COLOR[st.ptype] or POWER_COLOR[0]
 				row.mp:SetStatusBarColor(c[1], c[2], c[3])
 				row.mp:SetValue((st.mpMax and st.mpMax > 0) and st.mp / st.mpMax or 0)
-				row.hp.text:SetText(st.offline and "offline" or st.dead and "dead" or (st.hp .. " / " .. st.hpMax))
+				row.hp.text:SetText(st.offline and "离线" or st.dead and "死亡" or (st.hp .. " / " .. st.hpMax))
 				row.mp.text:SetText((st.mpMax and st.mpMax > 0) and (st.mp .. " / " .. st.mpMax) or "")
 				-- dimmed when stale or offline (the server's last U before it unsubscribes the agent)
 				local a = (st.offline or now - st.t > STALE) and 0.45 or 1
@@ -1171,7 +1200,7 @@ local function BuildFrame()
 			else
 				row.hp:SetValue(0)
 				row.mp:SetValue(0)
-				row.hp.text:SetText("|cff808080no data|r")
+				row.hp.text:SetText("|cff808080无数据|r")
 				row.mp.text:SetText("")
 				row.hp:SetAlpha(0.45)
 				row.mp:SetAlpha(0.45)
@@ -1185,7 +1214,7 @@ local function BuildFrame()
 			end
 		end
 		if total > 0 then
-			frame.dataText:SetText((live > 0 and "|cff40ff40" or "|cffff4040") .. "data " .. live .. "/" .. total .. "|r")
+			frame.dataText:SetText((live > 0 and "|cff40ff40" or "|cffff4040") .. "数据 " .. live .. "/" .. total .. "|r")
 		else
 			frame.dataText:SetText("")
 		end
@@ -1292,8 +1321,8 @@ local function BindDefaultKeys()
 	local set = GetCurrentBindingSet()
 	if set ~= 1 and set ~= 2 then set = 1 end -- 1 = account-wide
 	SaveBindings(set)
-	Print("keys: Alt-1..5 panel agents 1-5, Alt-0 me, Alt-=/- next/prev, Alt-A auto,")
-	Print("      Alt-G go to target, Alt-C camera, Alt-V invisibility, Alt-H GM mode, Alt-S screenshot")
+	Print("按键：Alt-1..5 面板角色 1-5，Alt-0 自己，Alt-=/- 下一个/上一个，Alt-A 自动导播，")
+	Print("      Alt-G 传送到目标，Alt-C 镜头，Alt-V 隐身，Alt-H GM 模式，Alt-S 截图")
 end
 
 ------------------------------------------------------------------------------- settings window
@@ -1349,7 +1378,7 @@ local function SaveName()
 	local text = string.gsub(this:GetText() or "", "%s", "")
 	if text ~= (db.names[i] or "") then
 		db.names[i] = text
-		Print("agent " .. i .. " = " .. (text ~= "" and text or "(empty)"))
+		Print("角色 " .. i .. " = " .. (text ~= "" and text or "（空）"))
 		UpdateButtons()
 	end
 end
@@ -1377,36 +1406,36 @@ local function BuildConfig()
 
 	local title = config:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
 	title:SetPoint("TOP", config, "TOP", 0, -18)
-	title:SetText("AgentCam Settings")
+	title:SetText("AgentCam 设置")
 	local close = CreateFrame("Button", "AgentCamConfigClose", config, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", config, "TOPRIGHT", -6, -6)
 
 	-- Master switch: off releases the camera, stops the director, hides the panel and overlay,
 	-- and greys out everything below.
-	config.enable = Check("AgentCamConfigEnable", 22, -44, "Enable AgentCam", function()
+	config.enable = Check("AgentCamConfigEnable", 22, -44, "启用 AgentCam", function()
 		AgentCam_SetEnabled(this:GetChecked() and true or false)
 	end)
 	getglobal("AgentCamConfigEnableText"):SetFontObject(GameFontNormalLarge)
 
 	-- Agent slots: tick to put a named agent on the panel and in the rotation.
-	Label(config, "Agents (ticked + named = on the panel)", 24, -80)
+	Label(config, "角色（勾选并填写名字 = 显示在面板上）", 24, -80)
 	local function SetAll(on)
 		for i = 1, MAX_AGENTS do db.on[i] = on end
 		UpdateButtons()
 		AgentCam_RefreshConfig()
-		Print(on and "all agent slots ticked" or "all agent slots unticked")
+		Print(on and "已勾选全部角色栏位" or "已取消勾选全部角色栏位")
 	end
 	local allOn = CreateFrame("Button", "AgentCamConfigAllOn", config, "UIPanelButtonTemplate")
 	allOn:SetWidth(80)
 	allOn:SetHeight(20)
 	allOn:SetPoint("TOPLEFT", config, "TOPLEFT", 24, -100)
-	allOn:SetText("Enable all")
+	allOn:SetText("全部启用")
 	allOn:SetScript("OnClick", function() SetAll(true) end)
 	local allOff = CreateFrame("Button", "AgentCamConfigAllOff", config, "UIPanelButtonTemplate")
 	allOff:SetWidth(80)
 	allOff:SetHeight(20)
 	allOff:SetPoint("LEFT", allOn, "RIGHT", 6, 0)
-	allOff:SetText("Disable all")
+	allOff:SetText("全部停用")
 	allOff:SetScript("OnClick", function() SetAll(false) end)
 	config.allButtons = { allOn, allOff }
 
@@ -1444,7 +1473,7 @@ local function BuildConfig()
 	end
 
 	-- Auto director
-	config.auto = Check("AgentCamConfigAuto", 26, -374, "Auto director (cycle agents)", function()
+	config.auto = Check("AgentCamConfigAuto", 26, -374, "自动导播（轮流切换角色）", function()
 		if (this:GetChecked() and true or false) ~= (db.auto and true or false) then AgentCam_ToggleAuto() end
 	end)
 	local s = CreateFrame("Slider", "AgentCamConfigInterval", config, "OptionsSliderTemplate")
@@ -1453,11 +1482,11 @@ local function BuildConfig()
 	s:SetPoint("TOPLEFT", config, "TOPLEFT", 60, -412)
 	s:SetMinMaxValues(5, 120)
 	s:SetValueStep(5)
-	getglobal("AgentCamConfigIntervalLow"):SetText("5s")
-	getglobal("AgentCamConfigIntervalHigh"):SetText("120s")
+	getglobal("AgentCamConfigIntervalLow"):SetText("5秒")
+	getglobal("AgentCamConfigIntervalHigh"):SetText("120秒")
 	s:SetScript("OnValueChanged", function()
 		local v = math.floor(this:GetValue() + 0.5)
-		getglobal("AgentCamConfigIntervalText"):SetText("Switch every " .. v .. "s")
+		getglobal("AgentCamConfigIntervalText"):SetText("每 " .. v .. " 秒切换")
 		if db.autoInterval ~= v then
 			db.autoInterval = v
 			UpdateButtons()
@@ -1466,13 +1495,13 @@ local function BuildConfig()
 	config.slider = s
 
 	-- Display
-	config.info = Check("AgentCamConfigInfo", 26, -436, "Info overlay", function()
+	config.info = Check("AgentCamConfigInfo", 26, -436, "信息浮层", function()
 		db.info = this:GetChecked() and true or false
 	end)
-	config.cam = Check("AgentCamConfigCam", 200, -436, "Far camera", function()
+	config.cam = Check("AgentCamConfigCam", 200, -436, "远景镜头", function()
 		if (this:GetChecked() and true or false) ~= (db.farCam and true or false) then AgentCam_ToggleCamera() end
 	end)
-	config.bars = Check("AgentCamConfigBars", 26, -484, "Status bars (HP / power) by the names", function()
+	config.bars = Check("AgentCamConfigBars", 26, -484, "名字旁显示状态条（生命/能量）", function()
 		db.bars = this:GetChecked() and true or false
 		UpdateButtons()
 	end)
@@ -1487,20 +1516,20 @@ local function BuildConfig()
 	getglobal("AgentCamConfigObsBgHigh"):SetText("100%")
 	bs:SetScript("OnValueChanged", function()
 		local v = math.floor(this:GetValue() + 0.5)
-		getglobal("AgentCamConfigObsBgText"):SetText("Observe panel background " .. v .. "%" .. (v == 0 and " (transparent)" or ""))
+		getglobal("AgentCamConfigObsBgText"):SetText("观察面板背景 " .. v .. "%" .. (v == 0 and "（透明）" or ""))
 		if AgentCamObs_SetBg and AgentCamObs_GetBg and math.floor(AgentCamObs_GetBg() * 100 + 0.5) ~= v then
 			AgentCamObs_SetBg(v / 100)
 		end
 	end)
 	config.obsBg = bs
-	config.panel = Check("AgentCamConfigPanel", 26, -460, "Show panel", function()
+	config.panel = Check("AgentCamConfigPanel", 26, -460, "显示面板", function()
 		if this:GetChecked() then db.hidden = nil; frame:Show() else db.hidden = true; frame:Hide() end
 	end)
 	local keys = CreateFrame("Button", "AgentCamConfigKeys", config, "UIPanelButtonTemplate")
 	keys:SetWidth(120)
 	keys:SetHeight(22)
 	keys:SetPoint("TOPLEFT", config, "TOPLEFT", 200, -460)
-	keys:SetText("Bind Alt keys")
+	keys:SetText("绑定 Alt 快捷键")
 	keys:SetScript("OnClick", BindDefaultKeys)
 
 	config.controls = { config.auto, config.slider, config.info, config.cam, config.panel, config.bars, config.obsBg, keys }
@@ -1534,11 +1563,11 @@ function AgentCam_SetEnabled(on)
 		db.enabled = false
 		frame:Hide()
 		info:Hide()
-		Print("disabled (panel hidden, keys and commands off). /ac config to turn it back on")
+		Print("已停用（面板隐藏，快捷键和命令关闭）。使用 /ac config 重新启用")
 	else
 		db.enabled = true
 		if not db.hidden then frame:Show() end
-		Print("enabled")
+		Print("已启用")
 	end
 	UpdateButtons()
 	if config then AgentCam_RefreshConfig() end
@@ -1550,11 +1579,11 @@ function AgentCam_ToggleConfig()
 end
 
 local function Help()
-	Print("/ac <n> | next | prev | me          -- switch to panel agent n (right-click = teleport)")
-	Print("/ac mode view|follow|watch          -- eyes / free follow / .watch")
-	Print("/ac go [n|Name]                     -- teleport to panel agent n, any player, or your target")
-	Print("/ac auto [secs] | cam | gm | autogm | shot | info -- director, far camera, GM mode + invisibility (autogm: on at login), screenshot, overlay")
-	Print("/ac obs [Name|auto|dock|bg 0-100] -- observe panel: cast, casts, cooldowns, auras; drag it anywhere, dock puts it back, bg sets its background opacity")
+	Print("/ac <n> | next | prev | me          -- 切换到面板上的第 n 个角色（右键 = 传送）")
+	Print("/ac mode view|follow|watch          -- 角色视角 / 自由跟随 / .watch")
+	Print("/ac go [n|Name]                     -- 传送到面板第 n 个角色、任意玩家或你的目标")
+	Print("/ac auto [secs] | cam | gm | autogm | shot | info -- 自动导播、远景镜头、GM 模式 + 隐身（autogm：登录时开启）、截图、信息浮层")
+	Print("/ac obs [Name|auto|dock|bg 0-100] -- 观察面板：施法条、施法记录、冷却、光环；可拖到任意位置，dock 使其归位，bg 设置背景不透明度")
 	Print("/ac config | enable | disable | set <slot> <Name> | all | none | list | keys | show | hide")
 end
 
@@ -1589,25 +1618,25 @@ SlashCmdList["AGENTCAM"] = function(msg)
 		AgentCam_Team(rest)
 	elseif cmd == "autogm" then
 		db.autoGM = (db.autoGM == false) and true or false
-		Print(db.autoGM and "on login: GM mode on and invisible" or "on login: GM mode and visibility left as they are")
+		Print(db.autoGM and "登录时：开启 GM 模式并隐身" or "登录时：GM 模式和可见性保持不变")
 	elseif cmd == "shot" then
 		AgentCam_Screenshot()
 	elseif cmd == "obs" then
 		if AgentCamObs_Toggle then AgentCamObs_Toggle(rest) end
 	elseif cmd == "info" then
 		db.info = not db.info
-		Print(db.info and "info overlay on" or "info overlay off")
+		Print(db.info and "信息浮层已开启" or "信息浮层已关闭")
 	elseif cmd == "set" then
 		local _, _, idx, name = string.find(rest, "^(%d+)%s+(%S+)$")
 		idx = tonumber(idx)
 		if not idx or idx < 1 or idx > MAX_AGENTS then
-			Print("usage: /ac set <slot 1-" .. MAX_AGENTS .. "> <Name>")
+			Print("用法：/ac set <slot 1-" .. MAX_AGENTS .. "> <Name>")
 			return
 		end
 		db.names[idx] = name
 		db.on[idx] = true
 		UpdateButtons()
-		Print("slot " .. idx .. " = " .. name .. " (ticked)")
+		Print("栏位 " .. idx .. " = " .. name .. "（已勾选）")
 	elseif cmd == "min" or cmd == "minimize" then
 		AgentCam_ToggleCollapsed()
 	elseif cmd == "list" then
@@ -1619,7 +1648,7 @@ SlashCmdList["AGENTCAM"] = function(msg)
 	elseif cmd == "all" or cmd == "none" then
 		for i = 1, MAX_AGENTS do db.on[i] = (cmd == "all") end
 		UpdateButtons()
-		Print(cmd == "all" and "all agent slots ticked" or "all agent slots unticked")
+		Print(cmd == "all" and "已勾选全部角色栏位" or "已取消勾选全部角色栏位")
 	elseif cmd == "keys" then
 		BindDefaultKeys()
 	elseif cmd == "show" then

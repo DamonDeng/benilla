@@ -112,3 +112,15 @@ K;name;part/total;spellId:icon:rank,spellId:icon:rank,...
 | W5 | AgentCam 每次切换都先 `.unwatch` | 保留 |
 | W6 | 无，客户端不需要改 | — |
 | W7 | AgentCam 先用观察中见过的 `C` / `S` / `D` 拼出技能列表；收到 `K` 后改用 `K` | — |
+
+## W8 `.unwatch` 不能撤掉观察者的 GM 保护（优先级：高）
+
+**现象**：切换观察对象时，观察者的身体被附近的怪打死。
+
+**原因**（客户端日志）：每次 `.unwatch` 之后、下一个 `.watch` 之前，观察者自己的阵营模板离开 GM 的 35，到
+`Now watching` 的同一刻才变回 35，期间服务器没有发 "GM mode is OFF" 之类的提示。这一两秒里身体不受 GM 保护。
+
+**要求**：`.watch` / `.unwatch` 不改变观察者的 GM 状态、阵营模板和隐身状态。
+
+**客户端绕行**：AgentCam 每次发 `.unwatch` 都紧跟着发 `.gm on` 和 `.gm visible off`；之后一次 16 次切换的
+运行里，模板一直保持 35。
