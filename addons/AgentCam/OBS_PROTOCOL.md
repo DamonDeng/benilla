@@ -29,6 +29,7 @@ All times are milliseconds. `name` is the agent the record is about.
 | `F` cast failed | `F;name;spellId;reason` | interrupted / failed |
 | `D` cooldown | `D;name;spellId;spell;icon;remainMs;durationMs` | a cooldown starts; `remainMs` 0 when it ends early; `durationMs` is the real total (short cooldowns included, global cooldown not sent) |
 | `K` spellbook | `K;name;i/n;spellId:icon:rank,...` | the subject's active combat spells (highest rank, tab order, racial first); icon is empty; sent on `.obs`, on `.watch` and when the spellbook changes. See `OBS_SERVER_WATCH.md` |
+| `M` position | `M;name;mapId;x;y;z;facing;zoneId;zx;zy` | the subject and each party member: on movement (at most 2/s), else every 5 s. `x,y,z` world yards, `facing` radians; `zx,zy` are 0-1 fractions on the zone's world map (as `GetPlayerMapPosition`: 0,0 top-left), empty in instances |
 | `A` auras | `A;name;kind;[part/total;]spellId:icon:remainMs:stacks[:name],...` | on change (the whole list of that kind) |
 | `T` target | `T;name;target;level;rank;type;reaction;hp;hpMax;power;powerMax;powerType;flags;itsTarget` | the agent's target: on change, at most 2/s, else every 2 s; `T;name;` when none |
 | `TA` target auras | `TA;name;B\|D;i/n;id:icon:remainMs:stacks:name,...` | as `A`, for the agent's target |
