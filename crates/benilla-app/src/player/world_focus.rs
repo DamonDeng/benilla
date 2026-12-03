@@ -97,7 +97,11 @@ pub(super) fn publish_view_focus(
     let spectating = *spectate_flag.get_or_insert_with(|| {
         std::env::var("WOW_SPECTATE_STREAM").map_or(true, |v| v != "0")
     });
-    if spectating {
+    // Not while the body's settle hold is up: its release needs the stream on the body's own tile
+    // (`release_post_snap_hold`), and a subject that keeps moving keeps the stall budget from ever
+    // running out, so a far sight that came on during a load would hold the loading screen up.
+    let settling = player.as_deref().is_some_and(|p| p.active && p.settling);
+    if spectating && !settling {
         if let (Some(fs), Some(vs)) = (far_sight.as_deref(), view_subject.as_deref()) {
             if fs.on() {
                 if let Some(remote) = vs.remote {
