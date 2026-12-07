@@ -21,6 +21,7 @@ local obs = {} -- [lower name] = record, see Get
 local pinned -- lower name pinned with /ac obs <name>, or nil to follow the viewed agent
 local panel
 local odb -- AgentCamDB.obs
+local escapeClose -- true while the Escape key's ToggleGameMenu runs (#151), see HookEscape
 
 local function Lower(s) return s and string.lower(s) end
 
@@ -651,12 +652,17 @@ local function Build()
 	if type(odb.pos) ~= "table" or type(odb.pos[1]) ~= "number" then odb.pos = nil end -- older layouts
 	panel:SetScale(odb.scale or 1)
 	table.insert(UISpecialFrames, "AgentCamObs") -- Escape closes it, as a stock panel
-	-- Escape hides the panel itself (CloseSpecialWindows) while it is still wanted: take that as
-	-- "off", or the 0.2 s refresh shows it again and every Escape closes it instead of opening the
-	-- game menu. A parent hiding it (AgentCam folded, Alt+Z) leaves its own shown flag set.
+	-- Escape hides the panel itself (CloseWindows' UISpecialFrames walk) while it is still wanted:
+	-- take that as "off", or the 0.2 s refresh shows it again and every Escape closes it instead of
+	-- opening the game menu. The same walk also runs when the frame framework clears the screen
+	-- (ShowUIPanel of a full-screen frame such as the world map, death, loss of control): that is
+	-- not the user turning the panel off, so only a hide inside the Escape key's ToggleGameMenu
+	-- counts (#151); the refresh shows the panel again once the full-screen frame is gone. A parent
+	-- hiding it (AgentCam folded, Alt+Z) leaves its own shown flag set. The close button and
+	-- /ac obs hide clear the flag themselves.
 	panel:SetScript("OnHide", function()
 		-- Visible()'s test, written out: that local is declared below this closure.
-		if not this:IsShown() and odb and odb.shown
+		if escapeClose and not this:IsShown() and odb and odb.shown
 			and not (AgentCam_Collapsed and AgentCam_Collapsed()) then
 			odb.shown = nil
 		end
@@ -1091,6 +1097,30 @@ local function Visible()
 	return odb and odb.shown and not (AgentCam_Collapsed and AgentCam_Collapsed())
 end
 
+-- A full-screen panel (the world map) is up: UIParent is hidden under it (SetFullScreenFrame).
+-- The refresh waits for it to close before showing the panel again; shown underneath, the
+-- panel would be visible again by the time Escape's UISpecialFrames walk runs (CloseWindows
+-- hides the full-screen frame first), and the Escape that closes the map would turn it off.
+local function FullScreenUp()
+	return GetFullScreenFrame and GetFullScreenFrame() and true or false
+end
+
+-- #151: mark the Escape key's pass through the stock ladder (ToggleGameMenu without `clicked`;
+-- its CloseAllWindows arm is what hides UISpecialFrames on Escape), so OnHide can tell a user's
+-- Escape from the framework clearing the screen. Wrapped once, after the default interface
+-- defined it; the refresh clears the mark too, should the ladder raise.
+local function HookEscape()
+	if type(ToggleGameMenu) ~= "function" then return end
+	local orig = ToggleGameMenu
+	ToggleGameMenu = function(clicked)
+		if clicked then return orig(clicked) end
+		escapeClose = true
+		local r = orig(clicked)
+		escapeClose = nil
+		return r
+	end
+end
+
 -- Background opacity 0..1, for the settings window.
 function AgentCamObs_SetBg(a)
 	if not panel then return end
@@ -1236,6 +1266,7 @@ ev:SetScript("OnEvent", function()
 		odb = AgentCamDB.obs
 		odb.icons = odb.icons or {}
 		Build()
+		HookEscape()
 		if odb.shown == nil then odb.shown = true end -- on by default, docked to the AgentCam panel
 		if Visible() then Dock() panel:Show() end
 	elseif not odb then
@@ -1256,10 +1287,11 @@ ev:SetScript("OnUpdate", function()
 	elapsed = elapsed + arg1
 	if elapsed < 0.2 then return end
 	elapsed = 0
+	escapeClose = nil
 	if not panel then return end
 	if Visible() then
 		Dock()
-		if not panel:IsShown() then panel:Show() end
+		if not panel:IsShown() and not FullScreenUp() then panel:Show() end
 	elseif panel:IsShown() then
 		panel:Hide()
 	end

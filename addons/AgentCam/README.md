@@ -62,6 +62,7 @@ Restart the client after adding the folder or an icon; `/reload` picks up edits 
   attackers are read from the combat log (name, spell and age, no bars). A value older than 5 s
   dims with "(stale Ns)"; after 15 s it is not drawn. `/ac obs lock|unlock`, `/ac obs scale
   <0.5-2>`, `/ac obs reset`, `/ac obs attackers <0-5>`, `/ac obs debug`; Escape closes the panel.
+  A full-screen window (the world map) only hides it while it is open; the panel comes back after.
 - Team view: target any player and click the team icon (or `/ac team <name>`): the list shows
   that player's group, filled from the server's `G` record, with each member's bars; the title
   reads "Team <name>". Clicking a member works as for an agent. Click the icon again (or
