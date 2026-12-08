@@ -206,6 +206,20 @@ HANDLERS.F = function(f)
 	if o.casting and o.casting.id == id then o.casting = nil end
 end
 
+-- P;name;spellId;remainMs;totalMs  the running cast bar moved: a cast pushed back, or a channel
+-- cut short (1.12 SMSG_SPELL_DELAYED / MSG_CHANNEL_UPDATE). Absolute values, so a lost record
+-- costs nothing; totalMs 0 keeps the start and grows the bar.
+HANDLERS.P = function(f)
+	local o = Get(f[2])
+	local c = o.casting
+	if not c or c.id ~= Num(f[3]) or f[4] == nil or f[4] == "" then return end
+	local now = GetTime()
+	c.ends = now + Num(f[4]) / 1000
+	local total = Num(f[5]) / 1000
+	if total > 0 then c.t = c.ends - total end
+	if c.t > now then c.t = now end
+end
+
 -- D;name;spellId;spell;icon;remainMs;durationMs  (remainMs 0: ready again)
 HANDLERS.D = function(f)
 	local o = Get(f[2])
