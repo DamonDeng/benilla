@@ -27,6 +27,7 @@ All times are milliseconds. `name` is the agent the record is about.
 | `C` cast start | `C;name;spellId;spell;icon;target;castMs` | a cast starts (`castMs` 0: instant) |
 | `S` cast done | `S;name;spellId;spell;icon;target` | a spell goes off |
 | `F` cast failed | `F;name;spellId;reason` | interrupted / failed |
+| `P` cast moved | `P;name;spellId;remainMs;totalMs` | the running cast bar moved: a cast pushed back, a channel cut short. `remainMs` the real time left; `totalMs` the bar's whole length, 0 to keep the start (a pushed-back cast). See [OBS_SERVER_CAST.md](OBS_SERVER_CAST.md) |
 | `D` cooldown | `D;name;spellId;spell;icon;remainMs;durationMs` | a cooldown starts; `remainMs` 0 when it ends early; `durationMs` is the real total (short cooldowns included, global cooldown not sent) |
 | `K` spellbook | `K;name;i/n;spellId:icon:rank,...` | the subject's active combat spells (highest rank, tab order, racial first); icon is empty; sent on `.obs`, on `.watch` and when the spellbook changes. See `OBS_SERVER_WATCH.md` |
 | `M` position | `M;name;mapId;x;y;z;facing;zoneId;zx;zy` | the subject and each party member: on movement (at most 2/s), else every 5 s. `x,y,z` world yards, `facing` radians; `zx,zy` are 0-1 fractions on the zone's world map (as `GetPlayerMapPosition`: 0,0 top-left), empty in instances |
@@ -71,6 +72,7 @@ U;Linyeshone;MAGE;23;800;1000;500;1200;0;Elwynn Forest;c;Kobold Miner
 U;Linyeshtwo;ROGUE;23;700;900;60;100;3;Elwynn Forest;c;Kobold Miner;3;12000;17700
 G;Linyeshone;P;Linyeshone;1/1;Linyeshone,Linyeshtwo,Linyeshthree
 C;Linyeshone;116;Frostbolt;Spell_Frost_FrostBolt02;Kobold Miner;2500
+P;Linyeshone;116;1700;0
 S;Linyeshone;116;Frostbolt;Spell_Frost_FrostBolt02;Kobold Miner
 D;Linyeshone;122;Frost Nova;Spell_Frost_FrostNova;25000;25000
 A;Linyeshone;B;1459:Spell_Holy_MagicalSentry:1700000:0,168:Spell_Frost_FrostArmor02:0:0
