@@ -1,0 +1,47 @@
+addons/AgentCam/AgentCamPanels.lua
+  s_c43a146986742f::t_903bb2a81d13ea 289
+  s_c43a146986742f::t_8b0385287932e3 406-407,409
+  s_c43a146986742f::t_0d97241e2fc2bc 411-417
+  s_c43a146986742f::t_866647f6ac8d1a 1-288,290-405,408,410,418-560
+addons/AgentCam/OBS_PROTOCOL.md
+  s_c43a146986742f::t_4552596c305d78 38,40,44-46
+addons/AgentCam/README.md
+  s_c43a146986742f::t_4552596c305d78 80-81,83-93
+addons/AgentCam/AgentCamZh.lua
+  s_c43a146986742f::t_dd347c93209e8a 1,5-106,108-126,128,130,132-133,145-151
+  s_c43a146986742f::t_ee0cbeb215e548 2-4
+  s_c43a146986742f::t_7dbc4fda039aac 107
+  s_c43a146986742f::t_d456253864df53 127,129,131
+  s_c43a146986742f::t_56e6048e0212fd 134-144
+addons/AgentCam/tools/make_zh_data.py
+  s_c43a146986742f::t_f349d133b62b27 1-47
+crates/benilla-formats/examples/spell_icon_names.rs
+  s_c43a146986742f::t_cb5054504ef6dd 42,233-250
+  s_c43a146986742f::t_c7802df75b6337 23-28,41,107,128-129,133,136-137,187-232
+addons/AgentCam/AgentCam.toc
+  s_c43a146986742f::t_ee0cbeb215e548 6,12-13
+addons/AgentCam/AgentCamSpellIcons.lua
+  s_c43a146986742f::t_1087465d33db5a 11773,11775-19462,19929-20120
+  s_c43a146986742f::t_e1250d98b47603 20121-42108
+addons/AgentCam/OBS_SERVER_SHEET.md
+  s_c43a146986742f::t_390cdba01bb670 1,3-5,30,39,42-43,47,66,70,73,118-171,174,184-187
+addons/AgentCam/AgentCamSheet.lua
+  s_c43a146986742f::t_755b302078af9b 38,417,420,454,458
+  s_c43a146986742f::t_903bb2a81d13ea 77,86,102,110,175-182,368,371,399
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a82e631bd70aabe19a7a7ae7fd53d41d71aafea",
+  "prompts": {},
+  "sessions": {
+    "s_c43a146986742f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4d775ef-b333-4741-8c7c-8aa4be6b4846",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
