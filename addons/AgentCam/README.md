@@ -73,6 +73,24 @@ Restart the client after adding the folder or an icon; `/reload` picks up edits 
   rank cast lights the button of its spell by name. Your own action bars (stock and pfUI) hide
   while it shows and come back after. Read only. `/ac bar [on|off]`, `/ac bar own` (keep or hide
   your own bars), `/ac bar lock|unlock`, `/ac bar reset`; drag it to move it.
+- Details (`/ac sheet`, or the skill bar's 详情 button): the watched agent's gear (slots, names,
+  quality, durability, the item's own tooltip with its suffix), bags (every item and count, money,
+  slots used), quest log (level, state, objectives) and talents (points per tab, each talent's
+  rank), from the server's `E` / `W` / `B` / `Q` / `QO` / `TL` records ([OBS_SERVER_SHEET.md](OBS_SERVER_SHEET.md)).
+  Item names and icons come from your client's item cache, asked from the server when missing;
+  until it answers, the icon is the item display id's from ItemDisplayInfo.dbc.
+  `/ac sheet gear|bags|quests|talents` opens a tab, `/ac sheet reset` recentres it; Escape closes it.
+- Stock panes while watching (`AgentCamPanels.lua`): the quest log, character sheet (gear,
+  stats, resistances, attack, defense), spellbook, reputation and skills (weapon skills
+  included) show the watched agent's data, from the records above plus `ST` / `R` / `SK` and the
+  skill bar's `K`; their buttons (abandon, share, cast, pick up, at war, ...) do nothing, since they
+  would act on your own character. The character model hides. Everything returns to your own
+  data when watching stops.
+- Chinese names (`AgentCamZh.lua`): while watching, item, quest, faction, skill and spell names
+  and every item tooltip's standard lines (stats, armour, slots, binding, "Equip:" effects) show
+  in Chinese. The names come from a local addon you generate once, never committed:
+  `python3 -I addons/AgentCam/tools/make_zh_data.py <zh_names.json> <your AddOns folder>`
+  writes `AgentCamZhData/`; without it names stay English.
 - Team view: target any player and click the team icon (or `/ac team <name>`): the list shows
   that player's group, filled from the server's `G` record, with each member's bars; the title
   reads "Team <name>". Clicking a member works as for an agent. Click the icon again (or

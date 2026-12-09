@@ -35,6 +35,15 @@ All times are milliseconds. `name` is the agent the record is about.
 | `T` target | `T;name;target;level;rank;type;reaction;hp;hpMax;power;powerMax;powerType;flags;itsTarget` | the agent's target: on change, at most 2/s, else every 2 s; `T;name;` when none |
 | `TA` target auras | `TA;name;B\|D;i/n;id:icon:remainMs:stacks:name,...` | as `A`, for the agent's target |
 | `X` attackers | `X;name;i/n;name:level:hp:hpMax:flags,...` | the units attacking the agent: on change, at most 2/s, else every 2 s; `X;name;1/1;` when none |
+| `E` gear | `E;name;i/n;slot:itemId:suffixId:dur:durMax:displayId,...` | the agent's equipped items, `slot` 1-19 as `INVSLOT_*`: on subscribe and on change, at most every 5 s. See [OBS_SERVER_SHEET.md](OBS_SERVER_SHEET.md) |
+| `W` wallet | `W;name;money;size:bagItemId,...` | money in copper and the five bags (backpack first): on subscribe and on change |
+| `B` bags | `B;name;i/n;bag:slot:itemId:count:displayId,...` | every filled bag slot (`bag` 0-4, `slot` from 1): on subscribe and on change, at most every 5 s |
+| `Q` quests | `Q;name;i/n;questId:level:status:title,...` | the quest log; `status` c complete, f failed, else in progress |
+| `QO` objectives | `QO;name;questId;i/n;have:need:text,...` | one quest's objectives: after each `Q`, and on progress |
+| `TL` talents | `TL;name;i/n;free;total;talentId:rank,...` | the talents with a rank (`Talent.dbc` ids), unspent and spent points |
+| `ST` stats | `ST;name;race;str:agi:sta:int:spi;base5;armor:baseArmor;holy:fire:nature:frost:shadow:arcane;apBase:apMod;rapBase:rapMod;mh/oh min:max:speedMs;ranged min:max:speedMs;mhSkill:ohSkill:rSkill:defense` | the character sheet's numbers: on subscribe and on change, at most every 5 s |
+| `R` reputation | `R;name;i/n;factionId:standing:flags,...` | every faction with a reputation (`Faction.dbc` ids), `flags` w at war, i inactive |
+| `SK` skills | `SK;name;i/n;skillLineId:value:max:bonus,...` | every skill line the agent has (`SkillLine.dbc` ids), weapon skills included |
 
 - `CLASS`: the English token, `MAGE`, `WARRIOR`, ...
 - `powerType`: 0 mana, 1 rage, 2 focus, 3 energy.

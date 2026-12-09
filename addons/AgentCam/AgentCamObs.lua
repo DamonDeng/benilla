@@ -1335,6 +1335,12 @@ function AgentCamObs_Get(name)
 	return obs[Lower(name)]
 end
 
+-- Another file's record kind (AgentCamSheet.lua): fn(fields, agent record) runs for each record
+-- of that kind, with the agent's freshness kept as for the built-in kinds.
+function AgentCamObs_AddHandler(kind, fn)
+	HANDLERS[kind] = function(f) fn(f, Get(f[2])) end
+end
+
 -- The icon path for a record's icon field and spell name (AgentCamBar.lua).
 function AgentCamObs_Icon(icon, spell)
 	return Icon(icon, spell)
