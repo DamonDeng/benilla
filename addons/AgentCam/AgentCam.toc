@@ -6,4 +6,5 @@
 AgentCam.lua
 AgentCamSpellIcons.lua
 AgentCamObs.lua
+AgentCamBar.lua
 AgentCamMap.lua
