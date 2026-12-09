@@ -122,6 +122,30 @@ local function Learn(o, id, spell, icon)
 	table.insert(o.known, { id = id and id > 0 and id or nil, spell = spell, icon = icon })
 end
 
+-- Spell.dbc's row for an id (AgentCamSpellIcons.lua): { name, icon, global cooldown ms, own
+-- cooldown ms }, or nil.
+local function SpellRow(id)
+	return id and id > 0 and AgentCam_SpellById and AgentCam_SpellById[id] or nil
+end
+
+-- The global cooldown a cast starts, as the caster's own bar shows it: 1.12 starts it with the
+-- cast, not when the spell goes off. The server sends no D for it (OBS_PROTOCOL.md).
+local function StartGcd(o, id)
+	local row = SpellRow(id)
+	if not row or row[3] <= 0 then return end
+	o.gcd = { id = id, start = GetTime(), dur = row[3] / 1000 }
+end
+
+-- The spell's own cooldown from Spell.dbc when it goes off, until the server's D says better:
+-- an estimate (talents and gear can shorten it), replaced by the next D for the id.
+local function EstimateCd(o, id, spell, icon)
+	local row = SpellRow(id)
+	if not row or row[4] <= 0 then return end
+	local cd = o.cds[id]
+	if cd and cd.start + cd.dur > GetTime() then return end
+	o.cds[id] = { spell = spell or row[1], icon = icon, start = GetTime(), dur = row[4] / 1000, est = true }
+end
+
 -- A cast that was in progress has finished: fold older entries of its spell into it.
 local function Finish(o, c)
 	for i = table.getn(o.casts), 1, -1 do
@@ -190,6 +214,9 @@ HANDLERS.C = function(f)
 	local ms = Num(f[7])
 	local c = { id = Num(f[3]), spell = f[4], icon = Icon(f[5], f[4]), target = f[6] ~= "" and f[6] or nil, t = GetTime() }
 	Learn(o, c.id, c.spell, c.icon)
+	StartGcd(o, c.id)
+	o.lastStart = { id = c.id, t = GetTime() }
+	if ms <= 0 then EstimateCd(o, c.id, c.spell, c.icon) end
 	if ms > 0 then
 		c.state, c.ends = "casting", GetTime() + ms / 1000
 		o.casting = c
@@ -204,6 +231,11 @@ HANDLERS.S = function(f)
 	local o = Get(f[2])
 	local id = Num(f[3])
 	Learn(o, id, f[4], Icon(f[5], f[4]))
+	-- an S with no C before it (an instant the server sent once) starts the global cooldown here
+	local st = o.lastStart
+	if not (st and st.id == id and GetTime() - st.t < 15) then StartGcd(o, id) end
+	o.lastStart = nil
+	EstimateCd(o, id, f[4], Icon(f[5], f[4]))
 	if o.casting and o.casting.id == id then
 		o.casting.state, o.casting.t = "done", GetTime()
 		Finish(o, o.casting)

@@ -12,6 +12,9 @@
 //! its name and icon: every non-passive row with an icon that a player learns, one on a
 //! `SkillLineAbility.dbc` line (Retaliation has neither a class family nor a rank), a class spell
 //! (`SpellFamilyName` set) or a row with a "Rank N" or "Racial" subtext.
+//! Each row also carries the global cooldown it triggers (`StartRecoveryTime`, 0 when its
+//! `StartRecoveryCategory` is not the global 133) and its own cooldown (the longer of
+//! `RecoveryTime` and `CategoryRecoveryTime`), for the skill bar's sweeps.
 //!
 //! ```bash
 //! WOW_DATA=<1.12 Data> cargo run -p benilla-formats --example spell_icon_names > addons/AgentCam/AgentCamSpellIcons.lua
@@ -88,7 +91,7 @@ fn main() -> anyhow::Result<()> {
         println!("[\"{name}\"]={ms},");
     }
     println!("}}");
-    let mut by_id: BTreeMap<u32, (&str, &str)> = BTreeMap::new();
+    let mut by_id: BTreeMap<u32, (&str, &str, u32, u32)> = BTreeMap::new();
     for (id, d) in catalog.iter() {
         if d.passive || d.name.is_empty() || d.name.contains(['"', '\\', '\n']) {
             continue;
@@ -103,13 +106,21 @@ fn main() -> anyhow::Result<()> {
         };
         let file = path.rsplit('\\').next().unwrap_or(path);
         if learned && !file.is_empty() {
-            by_id.insert(id, (d.name.as_str(), file));
+            let gcd = if d.start_recovery_category == 133 {
+                d.start_recovery_ms
+            } else {
+                0
+            };
+            let cd = d.recovery_ms.max(d.category_recovery_ms);
+            by_id.insert(id, (d.name.as_str(), file, gcd, cd));
         }
     }
-    println!("-- spell id -> {{name, icon}}, for the K record's ids (it sends neither)");
+    println!(
+        "-- spell id -> {{name, icon, global cooldown ms, own cooldown ms}}, for the K record's ids"
+    );
     println!("AgentCam_SpellById = {{");
-    for (id, (name, file)) in &by_id {
-        println!("[{id}]={{\"{name}\",\"{file}\"}},");
+    for (id, (name, file, gcd, cd)) in &by_id {
+        println!("[{id}]={{\"{name}\",\"{file}\",{gcd},{cd}}},");
     }
     println!("}}");
     eprintln!(

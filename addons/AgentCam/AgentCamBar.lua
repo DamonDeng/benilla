@@ -172,14 +172,25 @@ local function Paint(o)
 			for id, x in pairs(o.cds) do
 				if Same(e, name, id, x.spell) and x.start + x.dur > now then cd = x break end
 			end
-			if cd then
+			-- the global cooldown, on every spell that waits for it, when it ends later
+			local row = e.id and AgentCam_SpellById and AgentCam_SpellById[e.id]
+			local gcd = o.gcd
+			local onGcd = gcd and row and row[3] > 0 and gcd.start + gcd.dur > now
+				and (not cd or gcd.start + gcd.dur > cd.start + cd.dur)
+			if onGcd then
+				if b.cdStart ~= gcd.start then
+					CooldownFrame_SetTimer(b.cd, gcd.start, gcd.dur, 1)
+					b.cdStart = gcd.start
+				end
+				b.time:SetText("")
+			elseif cd then
 				if b.cdStart ~= cd.start then
 					CooldownFrame_SetTimer(b.cd, cd.start, cd.dur, 1)
 					b.cdStart = cd.start
 				end
 				local left = cd.start + cd.dur - now
 				b.time:SetText(left >= 60 and (math.ceil(left / 60) .. "m") or tostring(math.ceil(left)))
-				table.insert(tip, "冷却剩余：" .. math.ceil(left) .. " 秒")
+				table.insert(tip, "冷却剩余：" .. math.ceil(left) .. " 秒" .. (cd.est and "（按法术数据估算）" or ""))
 			else
 				if b.cdStart then CooldownFrame_SetTimer(b.cd, 0, 0, 0) end
 				b.cdStart = nil
