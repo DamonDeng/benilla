@@ -1,0 +1,38 @@
+addons/AgentCam/README.md
+  s_c43a146986742f::t_8b8ae47cb2f827 76-81
+crates/benilla-formats/examples/spell_icon_names.rs
+  s_c43a146986742f::t_d899fd6a3bfd4f 19-22,34,131-177
+addons/AgentCam/AgentCamSheet.lua
+  s_c43a146986742f::t_751e64bbf40cd1 1-357,359-388,390-512
+  s_c43a146986742f::t_3028fecf8de29b 358,389
+addons/AgentCam/AgentCam.toc
+  s_c43a146986742f::t_3028fecf8de29b 10
+addons/AgentCam/AgentCamSpellIcons.lua
+  s_c43a146986742f::t_3028fecf8de29b 19464-19928
+addons/AgentCam/OBS_SERVER_SHEET.md
+  s_c43a146986742f::t_039661c8c810cd 1-126
+addons/AgentCam/AgentCam.lua
+  s_c43a146986742f::t_3028fecf8de29b 1593,1635-1636
+addons/AgentCam/OBS_PROTOCOL.md
+  s_c43a146986742f::t_8b8ae47cb2f827 38-43
+addons/AgentCam/AgentCamBar.lua
+  s_c43a146986742f::t_3028fecf8de29b 122-128
+addons/AgentCam/AgentCamObs.lua
+  s_c43a146986742f::t_1b11bb4f9532d0 1338-1343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "afb97f71d26364da64c5d832cd7660eb99324806",
+  "prompts": {},
+  "sessions": {
+    "s_c43a146986742f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4d775ef-b333-4741-8c7c-8aa4be6b4846",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
