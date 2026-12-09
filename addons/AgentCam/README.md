@@ -73,6 +73,12 @@ Restart the client after adding the folder or an icon; `/reload` picks up edits 
   rank cast lights the button of its spell by name. Your own action bars (stock and pfUI) hide
   while it shows and come back after. Read only. `/ac bar [on|off]`, `/ac bar own` (keep or hide
   your own bars), `/ac bar lock|unlock`, `/ac bar reset`; drag it to move it.
+- Details (`/ac sheet`, or the skill bar's 详情 button): the watched agent's gear (slots, names,
+  quality, durability, the item's own tooltip with its suffix), bags (every item and count, money,
+  slots used), quest log (level, state, objectives) and talents (points per tab, each talent's
+  rank), from the server's `E` / `W` / `B` / `Q` / `QO` / `TL` records ([OBS_SERVER_SHEET.md](OBS_SERVER_SHEET.md)).
+  Item names and icons come from your client's item cache, asked from the server when missing.
+  `/ac sheet gear|bags|quests|talents` opens a tab, `/ac sheet reset` recentres it; Escape closes it.
 - Team view: target any player and click the team icon (or `/ac team <name>`): the list shows
   that player's group, filled from the server's `G` record, with each member's bars; the title
   reads "Team <name>". Clicking a member works as for an agent. Click the icon again (or

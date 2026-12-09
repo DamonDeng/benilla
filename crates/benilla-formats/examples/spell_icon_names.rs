@@ -16,6 +16,10 @@
 //! `StartRecoveryCategory` is not the global 133) and its own cooldown (the longer of
 //! `RecoveryTime` and `CategoryRecoveryTime`), for the skill bar's sweeps.
 //!
+//! The server's `TL` record names an agent's talents by `Talent.dbc` id alone, so two more
+//! tables give each talent its tab, grid seat, rank count, name and icon (its rank-1 spell's),
+//! and each class's tabs in file order (the order `GetTalentTabInfo` indexes) with their name.
+//!
 //! ```bash
 //! WOW_DATA=<1.12 Data> cargo run -p benilla-formats --example spell_icon_names > addons/AgentCam/AgentCamSpellIcons.lua
 //! ```
@@ -27,6 +31,7 @@ fn main() -> anyhow::Result<()> {
     let catalog = benilla_formats::load_spell_catalog(&mut chain)?;
     let durations = benilla_formats::load_spell_durations(&mut chain)?;
     let lines = benilla_formats::load_skill_line_catalog(&mut chain)?;
+    let talents = benilla_formats::load_talent_catalog(&mut chain)?;
     // name -> (longest class-row duration, longest any-row duration), in ms
     let mut dur_by_name: BTreeMap<String, (i32, i32)> = BTreeMap::new();
 
@@ -121,6 +126,53 @@ fn main() -> anyhow::Result<()> {
     println!("AgentCam_SpellById = {{");
     for (id, (name, file, gcd, cd)) in &by_id {
         println!("[{id}]={{\"{name}\",\"{file}\",{gcd},{cd}}},");
+    }
+    println!("}}");
+    // class id -> its tabs in file order; every shipped tab admits every race (mask 511)
+    println!("-- talent tab id -> {{name, icon, class id, order}}, for the TL record");
+    println!("AgentCam_TalentTabs = {{");
+    let mut talent_rows = BTreeMap::new();
+    for class in 1..=11u8 {
+        for (order, tab) in talents.tabs_for_class(1, class).iter().enumerate() {
+            let icon = tab.icon.as_deref().unwrap_or("");
+            let icon = icon.rsplit('\\').next().unwrap_or(icon);
+            println!(
+                "[{}]={{\"{}\",\"{icon}\",{class},{}}},",
+                tab.id,
+                tab.name,
+                order + 1
+            );
+            for t in talents.talents_in_tab(tab.id) {
+                let spell = catalog
+                    .iter()
+                    .find(|(i, _)| *i == t.ranks[0])
+                    .map(|(_, d)| d);
+                let name = spell.map_or("", |d| d.name.as_str());
+                let file = spell
+                    .and_then(|d| d.icon.as_deref())
+                    .map_or("", |p| p.rsplit('\\').next().unwrap_or(p));
+                if name.contains(['"', '\\', '\n']) {
+                    continue;
+                }
+                talent_rows.insert(
+                    t.id,
+                    format!(
+                        "[{}]={{{},{},{},{},\"{name}\",\"{file}\"}},",
+                        t.id,
+                        tab.id,
+                        t.row,
+                        t.col,
+                        t.max_rank()
+                    ),
+                );
+            }
+        }
+    }
+    println!("}}");
+    println!("-- talent id -> {{tab id, row, col, max rank, name, icon}}, for the TL record");
+    println!("AgentCam_Talents = {{");
+    for row in talent_rows.values() {
+        println!("{row}");
     }
     println!("}}");
     eprintln!(

@@ -1590,6 +1590,7 @@ local function Help()
 	Print("/ac auto [secs] | cam | gm | autogm | shot | info -- 自动导播、远景镜头、GM 模式 + 隐身（autogm：登录时开启）、截图、信息浮层")
 	Print("/ac obs [Name|auto|dock|bg 0-100] -- 观察面板：施法条、施法记录、冷却、光环；可拖到任意位置，dock 使其归位，bg 设置背景不透明度")
 	Print("/ac bar [on|off|own|lock|unlock|reset] -- 观察时屏幕底部的技能栏：读条高亮、冷却、失败变红；own 切换是否隐藏自己的动作条")
+	Print("/ac sheet [gear|bags|quests|talents|reset] -- 观察目标的装备、背包、任务、天赋（数据来自服务端）")
 	Print("/ac config | enable | disable | set <slot> <Name> | all | none | list | keys | show | hide")
 end
 
@@ -1631,6 +1632,8 @@ SlashCmdList["AGENTCAM"] = function(msg)
 		if AgentCamObs_Toggle then AgentCamObs_Toggle(rest) end
 	elseif cmd == "bar" then
 		if AgentCamBar_Toggle then AgentCamBar_Toggle(rest) end
+	elseif cmd == "sheet" then
+		if AgentCamSheet_Toggle then AgentCamSheet_Toggle(rest) end
 	elseif cmd == "info" then
 		db.info = not db.info
 		Print(db.info and "信息浮层已开启" or "信息浮层已关闭")

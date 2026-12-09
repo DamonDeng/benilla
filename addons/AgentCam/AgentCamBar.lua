@@ -119,6 +119,13 @@ local function Build()
 	bar:SetBackdropBorderColor(0.6, 0.6, 0.6, 0.8)
 	bar.title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	bar.title:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 4, 1)
+	-- opens the agent's gear, bags, quests and talents (AgentCamSheet.lua)
+	bar.more = CreateFrame("Button", "AgentCamBarMore", bar, "UIPanelButtonTemplate")
+	bar.more:SetWidth(52)
+	bar.more:SetHeight(18)
+	bar.more:SetText("详情")
+	bar.more:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", -2, 1)
+	bar.more:SetScript("OnClick", function() if AgentCamSheet_Toggle then AgentCamSheet_Toggle() end end)
 	bar.buttons = {}
 	for i = 1, MAX_BUTTONS do bar.buttons[i] = Button(i) end
 	bar:Hide()
