@@ -1,0 +1,30 @@
+addons/AgentCam/AgentCam.toc
+  s_c43a146986742f::t_f50be5dce682d6 9
+addons/AgentCam/AgentCam.lua
+  s_c43a146986742f::t_b2a5476e4a064d 60-64,1592,1632-1633
+addons/AgentCam/AgentCamObs.lua
+  s_c43a146986742f::t_45c792c73e0a66 32-33,109-124,192,206,254-282,548,558,1302-1305
+  s_c43a146986742f::t_f50be5dce682d6 222
+  s_c43a146986742f::t_22f39505eca8e3 1306
+addons/AgentCam/AgentCamBar.lua
+  s_c43a146986742f::t_40ba6cf6040a0e 1-211,213-306
+  s_c43a146986742f::t_f50be5dce682d6 212
+addons/AgentCam/README.md
+  s_c43a146986742f::t_58d8a5c998a129 66-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e1166d4c32edc81cd1805f7e2d4aeaed6ca49068",
+  "prompts": {},
+  "sessions": {
+    "s_c43a146986742f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4d775ef-b333-4741-8c7c-8aa4be6b4846",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
