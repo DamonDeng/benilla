@@ -344,6 +344,9 @@ local function Lines(rows)
 		end
 	end
 	frame.body:SetHeight(math.max(LINE, n * LINE))
+	-- a 1.12 scroll frame learns its child's new height only here: without it the bar stops at the
+	-- first screenful
+	frame.scroll:UpdateScrollChildRect()
 end
 
 local function PaintGear(sh)
