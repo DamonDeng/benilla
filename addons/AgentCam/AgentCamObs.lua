@@ -271,8 +271,12 @@ HANDLERS.K = function(f)
 			local id = Num(p[1])
 			if id > 0 then
 				local nm = p[4] ~= nil and p[4] ~= "" and p[4] or nil
+				local icon = p[2] ~= "" and p[2] or nil
+				-- the server may send neither: Spell.dbc's, from AgentCamSpellIcons.lua
+				local row = AgentCam_SpellById and AgentCam_SpellById[id]
+				if row then nm, icon = nm or row[1], icon or row[2] end
 				if nm then o.names[id] = nm end
-				table.insert(acc, { id = id, icon = p[2] ~= "" and p[2] or nil, rank = Num(p[3]) > 0 and Num(p[3]) or nil, spell = nm })
+				table.insert(acc, { id = id, icon = icon, rank = Num(p[3]) > 0 and Num(p[3]) or nil, spell = nm })
 			end
 		end
 	end
