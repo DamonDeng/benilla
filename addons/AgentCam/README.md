@@ -66,7 +66,9 @@ Restart the client after adding the folder or an icon; `/reload` picks up edits 
 - Skill bar: while AgentCam watches an agent (`.watch`), a bar at the bottom of the screen shows
   its spells in spellbook order from the server's `K` record, or, until one comes, the spells
   seen from it ("（观察中见过的）" in the title). The spell being cast glows with a gold wash
-  rising as it progresses, a cooldown sweeps with its seconds, a spell that went off flashes, a
+  rising as it progresses, a cooldown sweeps with its seconds (the server's `D`, else
+  Spell.dbc's value from when the spell went off, marked as an estimate), every spell that waits
+  for the global cooldown sweeps when the agent starts a cast, as on your own bar, a spell that went off flashes, a
   failed one turns red for a moment; hover for name, rank, cooldown and cast time left. A lower
   rank cast lights the button of its spell by name. Your own action bars (stock and pfUI) hide
   while it shows and come back after. Read only. `/ac bar [on|off]`, `/ac bar own` (keep or hide
