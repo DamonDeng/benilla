@@ -29,7 +29,8 @@ local function Get(name)
 	local key = Lower(name)
 	local o = obs[key]
 	if not o then
-		o = { name = name, casts = {}, cds = {}, buffs = {}, debuffs = {}, seen = -100, server = -100 }
+		o = { name = name, casts = {}, cds = {}, buffs = {}, debuffs = {}, seen = -100, server = -100,
+			known = {}, names = {} }
 		obs[key] = o
 	end
 	return o
@@ -105,6 +106,22 @@ local function AddCast(o, c)
 	while table.getn(o.casts) > MAX_CASTS do table.remove(o.casts) end
 end
 
+-- The spells seen from an agent, in the order first seen: the skill bar's list until the server's
+-- K record names the whole spellbook (AgentCamBar.lua). `names` maps an id to its name for K
+-- entries that come without one.
+local function Learn(o, id, spell, icon)
+	if id and id > 0 and spell and spell ~= "" then o.names[id] = spell end
+	if not spell or spell == "" then return end
+	for _, e in ipairs(o.known) do
+		if e.spell == spell then
+			if id and id > 0 then e.id = id end
+			if icon and icon ~= QUESTION then e.icon = icon end
+			return
+		end
+	end
+	table.insert(o.known, { id = id and id > 0 and id or nil, spell = spell, icon = icon })
+end
+
 -- A cast that was in progress has finished: fold older entries of its spell into it.
 local function Finish(o, c)
 	for i = table.getn(o.casts), 1, -1 do
@@ -172,6 +189,7 @@ HANDLERS.C = function(f)
 	local o = Get(f[2])
 	local ms = Num(f[7])
 	local c = { id = Num(f[3]), spell = f[4], icon = Icon(f[5], f[4]), target = f[6] ~= "" and f[6] or nil, t = GetTime() }
+	Learn(o, c.id, c.spell, c.icon)
 	if ms > 0 then
 		c.state, c.ends = "casting", GetTime() + ms / 1000
 		o.casting = c
@@ -185,6 +203,7 @@ end
 HANDLERS.S = function(f)
 	local o = Get(f[2])
 	local id = Num(f[3])
+	Learn(o, id, f[4], Icon(f[5], f[4]))
 	if o.casting and o.casting.id == id then
 		o.casting.state, o.casting.t = "done", GetTime()
 		Finish(o, o.casting)
@@ -200,7 +219,7 @@ HANDLERS.F = function(f)
 	local id = Num(f[3])
 	for _, c in ipairs(o.casts) do
 		if c.id == id and c.state == "casting" then
-			c.state, c.reason = "failed", f[4]
+			c.state, c.reason, c.ft = "failed", f[4], GetTime()
 			break
 		end
 	end
@@ -232,6 +251,35 @@ HANDLERS.D = function(f)
 	end
 	if dur < remain then dur = remain end
 	o.cds[id] = { spell = f[4], icon = Icon(f[5], f[4]), start = GetTime() + remain - dur, dur = dur }
+	Learn(o, id, f[4], o.cds[id].icon)
+end
+
+-- K;name;part/total;spellId:icon:rank[:name],...  the agent's active combat spells, highest rank,
+-- in spellbook order (OBS_SERVER_WATCH.md, W7); parts as G. `K;name;1/1;` empties it.
+local bookParts = {} -- [lower name] = { entries so far }
+HANDLERS.K = function(f)
+	local o = Get(f[2])
+	local key = Lower(f[2])
+	local _, _, part, total = string.find(f[3] or "", "^(%d+)/(%d+)$")
+	part, total = tonumber(part) or 1, tonumber(total) or 1
+	if part == 1 then bookParts[key] = {} end
+	local acc = bookParts[key] or {}
+	bookParts[key] = acc
+	if f[4] and f[4] ~= "" then
+		for _, item in ipairs(Split(f[4], ",")) do
+			local p = Split(item, ":")
+			local id = Num(p[1])
+			if id > 0 then
+				local nm = p[4] ~= nil and p[4] ~= "" and p[4] or nil
+				if nm then o.names[id] = nm end
+				table.insert(acc, { id = id, icon = p[2] ~= "" and p[2] or nil, rank = Num(p[3]) > 0 and Num(p[3]) or nil, spell = nm })
+			end
+		end
+	end
+	if part >= total then
+		o.book = acc
+		bookParts[key] = nil
+	end
 end
 
 -- A;name;B|D;[part/total;]spellId:icon:remainMs:stacks,...  (the whole list of that kind;
@@ -497,6 +545,7 @@ local function OnLogLine(msg)
 				local cast = { spell = spell, icon = Icon(nil, spell), t = GetTime(), state = "casting" }
 				o.casting = cast
 				AddCast(o, cast)
+				Learn(o, nil, spell, cast.icon)
 			elseif c.what == "done" then
 				local last = o.casts[1]
 				if o.casting and o.casting.spell == spell then
@@ -506,6 +555,7 @@ local function OnLogLine(msg)
 				elseif not (last and last.spell == spell and GetTime() - last.t < 0.5) then
 					-- one cast can log twice (casts X, X hits Y): keep one row
 					AddCast(o, { spell = spell, icon = Icon(nil, spell), target = target, t = GetTime(), state = "done" })
+					Learn(o, nil, spell, Icon(nil, spell))
 				elseif target and not last.target then
 					last.target = target
 				end
@@ -1247,6 +1297,11 @@ end
 
 function AgentCamObs_Get(name)
 	return obs[Lower(name)]
+end
+
+-- The icon path for a record's icon field and spell name (AgentCamBar.lua).
+function AgentCamObs_Icon(icon, spell)
+	return Icon(icon, spell)
 end
 
 ------------------------------------------------------------------------------- events

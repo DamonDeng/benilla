@@ -63,6 +63,14 @@ Restart the client after adding the folder or an icon; `/reload` picks up edits 
   dims with "(stale Ns)"; after 15 s it is not drawn. `/ac obs lock|unlock`, `/ac obs scale
   <0.5-2>`, `/ac obs reset`, `/ac obs attackers <0-5>`, `/ac obs debug`; Escape closes the panel.
   A full-screen window (the world map) only hides it while it is open; the panel comes back after.
+- Skill bar: while AgentCam watches an agent (`.watch`), a bar at the bottom of the screen shows
+  its spells in spellbook order from the server's `K` record, or, until one comes, the spells
+  seen from it ("（观察中见过的）" in the title). The spell being cast glows with a gold wash
+  rising as it progresses, a cooldown sweeps with its seconds, a spell that went off flashes, a
+  failed one turns red for a moment; hover for name, rank, cooldown and cast time left. A lower
+  rank cast lights the button of its spell by name. Your own action bars (stock and pfUI) hide
+  while it shows and come back after. Read only. `/ac bar [on|off]`, `/ac bar own` (keep or hide
+  your own bars), `/ac bar lock|unlock`, `/ac bar reset`; drag it to move it.
 - Team view: target any player and click the team icon (or `/ac team <name>`): the list shows
   that player's group, filled from the server's `G` record, with each member's bars; the title
   reads "Team <name>". Clicking a member works as for an agent. Click the icon again (or

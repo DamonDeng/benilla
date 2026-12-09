@@ -57,6 +57,11 @@ local function Cmd(line)
 end
 
 -- True (and says so) when the addon is switched off in its settings.
+-- Whether AgentCam is switched on (AgentCamBar.lua).
+function AgentCam_IsEnabled()
+	return not (db and db.enabled == false)
+end
+
 local function Off()
 	if db and db.enabled == false then
 		Print("已停用 - 请在 /ac config 中勾选启用")
@@ -1584,6 +1589,7 @@ local function Help()
 	Print("/ac go [n|Name]                     -- 传送到面板第 n 个角色、任意玩家或你的目标")
 	Print("/ac auto [secs] | cam | gm | autogm | shot | info -- 自动导播、远景镜头、GM 模式 + 隐身（autogm：登录时开启）、截图、信息浮层")
 	Print("/ac obs [Name|auto|dock|bg 0-100] -- 观察面板：施法条、施法记录、冷却、光环；可拖到任意位置，dock 使其归位，bg 设置背景不透明度")
+	Print("/ac bar [on|off|own|lock|unlock|reset] -- 观察时屏幕底部的技能栏：读条高亮、冷却、失败变红；own 切换是否隐藏自己的动作条")
 	Print("/ac config | enable | disable | set <slot> <Name> | all | none | list | keys | show | hide")
 end
 
@@ -1623,6 +1629,8 @@ SlashCmdList["AGENTCAM"] = function(msg)
 		AgentCam_Screenshot()
 	elseif cmd == "obs" then
 		if AgentCamObs_Toggle then AgentCamObs_Toggle(rest) end
+	elseif cmd == "bar" then
+		if AgentCamBar_Toggle then AgentCamBar_Toggle(rest) end
 	elseif cmd == "info" then
 		db.info = not db.info
 		Print(db.info and "信息浮层已开启" or "信息浮层已关闭")
