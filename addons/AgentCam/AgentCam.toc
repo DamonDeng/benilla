@@ -3,9 +3,12 @@
 ## Notes: GM spectator camera for watching agent characters (/ac)
 ## Author: yourlin (workshop)
 ## SavedVariables: AgentCamDB
+## OptionalDeps: AgentCamZhData
 AgentCam.lua
 AgentCamSpellIcons.lua
 AgentCamObs.lua
 AgentCamBar.lua
 AgentCamSheet.lua
+AgentCamZh.lua
+AgentCamPanels.lua
 AgentCamMap.lua

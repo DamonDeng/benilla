@@ -20,6 +20,12 @@
 //! tables give each talent its tab, grid seat, rank count, name and icon (its rank-1 spell's),
 //! and each class's tabs in file order (the order `GetTalentTabInfo` indexes) with their name.
 //!
+//! For the stock panels AgentCam fills while watching: each `AgentCam_SpellById` row's fifth
+//! column is its spellbook tab (the spell's first `SkillLineAbility.dbc` line, 0 for none);
+//! `AgentCam_SkillLines` names every skill line with its skills-pane category and icon,
+//! `AgentCam_SkillCategories` names the categories in display order, and `AgentCam_Factions`
+//! names every faction with a reputation and the parent it is grouped under.
+//!
 //! ```bash
 //! WOW_DATA=<1.12 Data> cargo run -p benilla-formats --example spell_icon_names > addons/AgentCam/AgentCamSpellIcons.lua
 //! ```
@@ -32,6 +38,8 @@ fn main() -> anyhow::Result<()> {
     let durations = benilla_formats::load_spell_durations(&mut chain)?;
     let lines = benilla_formats::load_skill_line_catalog(&mut chain)?;
     let talents = benilla_formats::load_talent_catalog(&mut chain)?;
+    let factions = benilla_formats::load_faction_catalog(&mut chain)?;
+    let displays = benilla_formats::load_item_display_catalog(&mut chain)?;
     // name -> (longest class-row duration, longest any-row duration), in ms
     let mut dur_by_name: BTreeMap<String, (i32, i32)> = BTreeMap::new();
 
@@ -96,7 +104,7 @@ fn main() -> anyhow::Result<()> {
         println!("[\"{name}\"]={ms},");
     }
     println!("}}");
-    let mut by_id: BTreeMap<u32, (&str, &str, u32, u32)> = BTreeMap::new();
+    let mut by_id: BTreeMap<u32, (&str, &str, u32, u32, u32)> = BTreeMap::new();
     for (id, d) in catalog.iter() {
         if d.passive || d.name.is_empty() || d.name.contains(['"', '\\', '\n']) {
             continue;
@@ -117,15 +125,16 @@ fn main() -> anyhow::Result<()> {
                 0
             };
             let cd = d.recovery_ms.max(d.category_recovery_ms);
-            by_id.insert(id, (d.name.as_str(), file, gcd, cd));
+            let tab = lines.first_line(id).unwrap_or(0);
+            by_id.insert(id, (d.name.as_str(), file, gcd, cd, tab));
         }
     }
     println!(
-        "-- spell id -> {{name, icon, global cooldown ms, own cooldown ms}}, for the K record's ids"
+        "-- spell id -> {{name, icon, global cooldown ms, own cooldown ms, spellbook tab}}, for K ids"
     );
     println!("AgentCam_SpellById = {{");
-    for (id, (name, file, gcd, cd)) in &by_id {
-        println!("[{id}]={{\"{name}\",\"{file}\",{gcd},{cd}}},");
+    for (id, (name, file, gcd, cd, tab)) in &by_id {
+        println!("[{id}]={{\"{name}\",\"{file}\",{gcd},{cd},{tab}}},");
     }
     println!("}}");
     // class id -> its tabs in file order; every shipped tab admits every race (mask 511)
@@ -173,6 +182,70 @@ fn main() -> anyhow::Result<()> {
     println!("AgentCam_Talents = {{");
     for row in talent_rows.values() {
         println!("{row}");
+    }
+    println!("}}");
+    // skill lines (no iterator in the catalog: line ids are below 1000 in 1.12) and categories
+    let mut categories = BTreeMap::new();
+    println!(
+        "-- skill line id -> {{name, category id, icon}}, for the SK record and spellbook tabs"
+    );
+    println!("AgentCam_SkillLines = {{");
+    for id in 1..1000u32 {
+        let Some(line) = lines.line(id) else {
+            continue;
+        };
+        if line.name.is_empty() || line.name.contains(['"', '\\', '\n']) {
+            continue;
+        }
+        let icon = line.icon.as_deref().unwrap_or("");
+        let icon = icon.rsplit('\\').next().unwrap_or(icon);
+        println!(
+            "[{id}]={{\"{}\",{},\"{icon}\"}},",
+            line.name, line.category_id
+        );
+        if let Some((name, order)) = lines.category(line.category_id) {
+            categories.insert(line.category_id, (name.to_string(), order));
+        }
+    }
+    println!("}}");
+    println!("-- skill category id -> {{name, display order}}");
+    println!("AgentCam_SkillCategories = {{");
+    for (id, (name, order)) in &categories {
+        println!("[{id}]={{\"{name}\",{order}}},");
+    }
+    println!("}}");
+    // factions with a reputation, and the parents they are grouped under
+    let mut faction_rows = BTreeMap::new();
+    for (id, info) in factions.reputation_factions() {
+        faction_rows.insert(id, info.team);
+        if info.team != 0 {
+            faction_rows.entry(info.team).or_insert(0);
+        }
+    }
+    println!("-- faction id -> {{name, parent faction id}}, for the R record");
+    println!("AgentCam_Factions = {{");
+    for (id, parent) in &faction_rows {
+        let name = factions.faction_name(*id).unwrap_or("");
+        if name.contains(['"', '\\', '\n']) {
+            continue;
+        }
+        println!("[{id}]={{\"{name}\",{parent}}},");
+    }
+    println!("}}");
+    // item display id -> icon, for the display ids in the E and B records: 1.12 has no Item.dbc,
+    // so an item's icon is otherwise known only after the server answers an item query
+    let item_icons: BTreeMap<u32, &str> = displays
+        .iter()
+        .filter_map(|(id, d)| {
+            let icon = d.icon.as_deref()?;
+            let base = icon.rsplit(['\\', '/']).next().unwrap_or(icon);
+            (!base.is_empty() && !base.contains(['"', '\\', '\n'])).then_some((id, base))
+        })
+        .collect();
+    println!("-- item display id -> icon file (Interface\\Icons\\<icon>)");
+    println!("AgentCam_ItemIcons = {{");
+    for (id, icon) in &item_icons {
+        println!("[{id}]=\"{icon}\",");
     }
     println!("}}");
     eprintln!(

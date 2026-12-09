@@ -35,6 +35,7 @@ local Paint
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99AgentCam|r: " .. m) end
 local function Num(s) return tonumber(s or "") or 0 end
+local function Zh(n) return AgentCam_Zh and AgentCam_Zh(n) or n end
 local function Split(s, sep)
 	local t, start = {}, 1
 	if not s or s == "" then return t end
@@ -73,7 +74,7 @@ end
 
 local function Register()
 	if not AgentCamObs_AddHandler then return end
-	-- E;name;i/n;slot:itemId:suffixId:dur:durMax,...
+	-- E;name;i/n;slot:itemId:suffixId:dur:durMax:displayId,...
 	AgentCamObs_AddHandler("E", function(f, o)
 		local list = Parts("E" .. f[2], f[3], f[4])
 		if not list then return end
@@ -82,7 +83,7 @@ local function Register()
 		for _, p in ipairs(list) do
 			local slot = Num(p[1])
 			if slot > 0 and Num(p[2]) > 0 then
-				sh.gear[slot] = { id = Num(p[2]), suffix = Num(p[3]), dur = Num(p[4]), durMax = Num(p[5]) }
+				sh.gear[slot] = { id = Num(p[2]), suffix = Num(p[3]), dur = Num(p[4]), durMax = Num(p[5]), display = Num(p[6]) }
 			end
 		end
 		sh.t.gear = GetTime()
@@ -98,7 +99,7 @@ local function Register()
 		end
 		sh.t.wallet = GetTime()
 	end)
-	-- B;name;i/n;bag:slot:itemId:count,...
+	-- B;name;i/n;bag:slot:itemId:count:displayId,...
 	AgentCamObs_AddHandler("B", function(f, o)
 		local list = Parts("B" .. f[2], f[3], f[4])
 		if not list then return end
@@ -106,7 +107,7 @@ local function Register()
 		sh.bags = {}
 		for _, p in ipairs(list) do
 			if Num(p[3]) > 0 then
-				table.insert(sh.bags, { bag = Num(p[1]), slot = Num(p[2]), id = Num(p[3]), count = math.max(1, Num(p[4])) })
+				table.insert(sh.bags, { bag = Num(p[1]), slot = Num(p[2]), id = Num(p[3]), count = math.max(1, Num(p[4])), display = Num(p[5]) })
 			end
 		end
 		table.sort(sh.bags, function(a, b) return a.bag < b.bag or (a.bag == b.bag and a.slot < b.slot) end)
@@ -169,6 +170,14 @@ local function Item(id)
 		frame.scan:SetHyperlink("item:" .. id .. ":0:0:0")
 	end
 	return name, quality, texture
+end
+
+-- An item's icon: the client's item cache, else its display id's icon from ItemDisplayInfo.dbc
+-- (AgentCam_ItemIcons), so a real icon shows before the item query answers.
+function AgentCam_ItemTexture(it, cached)
+	if cached then return cached end
+	local icon = it and it.display and AgentCam_ItemIcons and AgentCam_ItemIcons[it.display]
+	return icon and ("Interface\\Icons\\" .. icon) or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
 local function Link(it)
@@ -356,10 +365,10 @@ local function PaintGear(sh)
 		if it then
 			local name, quality, texture = Item(it.id)
 			local c = QUALITY[quality or 1] or QUALITY[1]
-			b.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
+			b.icon:SetTexture(AgentCam_ItemTexture(it, texture))
 			b.border:SetVertexColor(c[1], c[2], c[3])
 			if quality and quality >= 2 then b.border:Show() else b.border:Hide() end
-			b.name:SetText(name or ("物品 #" .. it.id))
+			b.name:SetText((name and AgentCam_Zh and AgentCam_Zh(name)) or name or ("物品 #" .. it.id))
 			b.name:SetTextColor(c[1], c[2], c[3])
 			if it.durMax > 0 then
 				b.dur:SetText("耐久 " .. it.dur .. "/" .. it.durMax)
@@ -387,7 +396,7 @@ local function PaintBags(sh)
 			used = used + 1
 			local _, quality, texture = Item(it.id)
 			local c = QUALITY[quality or 1] or QUALITY[1]
-			b.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
+			b.icon:SetTexture(AgentCam_ItemTexture(it, texture))
 			b.border:SetVertexColor(c[1], c[2], c[3])
 			if quality and quality >= 2 then b.border:Show() else b.border:Hide() end
 			b.count:SetText(it.count > 1 and it.count or "")
@@ -405,10 +414,10 @@ local function PaintQuests(sh)
 	local rows = {}
 	for _, q in ipairs(sh.quests) do
 		local state = QUEST_STATE[q.status]
-		table.insert(rows, { text = "|cffffd100[" .. q.level .. "]|r " .. q.title .. (state and (" " .. state) or "") })
+		table.insert(rows, { text = "|cffffd100[" .. q.level .. "]|r " .. Zh(q.title) .. (state and (" " .. state) or "") })
 		for _, ob in ipairs(sh.objectives[q.id] or {}) do
 			local done = ob.need > 0 and ob.have >= ob.need
-			table.insert(rows, { indent = 14, text = (done and "|cff20ff20" or "|cffc0c0c0") .. ob.text ..
+			table.insert(rows, { indent = 14, text = (done and "|cff20ff20" or "|cffc0c0c0") .. Zh(ob.text) ..
 				(ob.need > 0 and (": " .. ob.have .. "/" .. ob.need) or "") .. "|r" })
 		end
 	end
@@ -442,11 +451,11 @@ local function PaintTalents(sh)
 		local tt = AgentCam_TalentTabs and AgentCam_TalentTabs[tabId]
 		local g = byTab[tabId]
 		table.insert(rows, { icon = tt and tt[2] ~= "" and ("Interface\\Icons\\" .. tt[2]) or nil,
-			text = "|cffffd100" .. (tt and tt[1] or ("天赋页 #" .. tabId)) .. "  " .. g.points .. " 点|r" })
+			text = "|cffffd100" .. (tt and Zh(tt[1]) or ("天赋页 #" .. tabId)) .. "  " .. g.points .. " 点|r" })
 		table.sort(g.list, function(a, b) return a.row < b.row or (a.row == b.row and a.col < b.col) end)
 		for _, t in ipairs(g.list) do
 			table.insert(rows, { indent = 14, icon = t.icon ~= "" and ("Interface\\Icons\\" .. t.icon) or nil,
-				text = t.name .. "  " .. (t.rank >= t.max and "|cffffd100" or "|cff20ff20") .. t.rank .. "/" .. t.max .. "|r" })
+				text = Zh(t.name) .. "  " .. (t.rank >= t.max and "|cffffd100" or "|cff20ff20") .. t.rank .. "/" .. t.max .. "|r" })
 		end
 	end
 	if table.getn(rows) == 0 and sh.t.talents then table.insert(rows, { text = "|cff808080没有点天赋|r" }) end
