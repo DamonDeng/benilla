@@ -431,6 +431,8 @@ local function OnRecord(text)
 	h(f)
 	local o = Get(f[2])
 	o.seen, o.server = GetTime(), GetTime()
+	o.kinds = o.kinds or {}
+	o.kinds[f[1]] = (o.kinds[f[1]] or 0) + 1 -- for debug: which record kinds the server sends
 end
 
 ------------------------------------------------------------------------------- combat log fallback
@@ -1323,6 +1325,12 @@ function AgentCamObs_Debug()
 			x.logAttackers and table.getn((function() local t = {} for _, v in pairs(x.logAttackers) do table.insert(t, v) end return t end)()) or 0))
 	end
 	for _, l in ipairs(recentAttackLines) do P("log: " .. l) end
+	if o and o.kinds then
+		local t = {}
+		for k, n in pairs(o.kinds) do table.insert(t, k .. "=" .. n) end
+		table.sort(t)
+		P(o.name .. " records: " .. table.concat(t, " "))
+	end
 end
 
 -- For tests and other addons: feed one WOWOBS record as if the server had sent it.

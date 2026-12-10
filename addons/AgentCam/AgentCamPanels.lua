@@ -458,8 +458,9 @@ local function Install()
 			end)
 		end
 	end
-	for name, fn in pairs(TIP) do
-		local o = GameTooltip[name]
+	for name, f in pairs(TIP) do
+		-- copied into the body's own locals: the closure must not depend on the loop variable
+		local o, fn = GameTooltip[name], f
 		if o then
 			tipOrig[name] = o
 			GameTooltip[name] = function(tt, a, b)
@@ -525,7 +526,6 @@ local function Refresh()
 		if PaperDollFrame_SetRangedAttack then PaperDollFrame_SetRangedAttack() end
 		if PaperDollFrame_SetRangedDamage then PaperDollFrame_SetRangedDamage() end
 		if PaperDollFrame_SetRangedAttackPower then PaperDollFrame_SetRangedAttackPower() end
-		if PaperDollFrame_SetDefense then PaperDollFrame_SetDefense() end
 	end
 	if CharacterFrame and CharacterFrame:IsVisible() then AgentCam_PanelsHeader() end
 	-- the 3D model is the spectator's own body: hidden while watching
