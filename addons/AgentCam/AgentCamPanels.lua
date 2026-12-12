@@ -120,6 +120,7 @@ end
 -- dungeon), zones by name, quests by level then title. A quest's zone and tag are the Q record's
 -- own fields when the server sends them; else the zone is where pfQuest's database puts the
 -- quest's giver, and the quest stays untagged.
+local diagShown -- the one malformed-row report has been printed
 local QUEST_TAGS = { Dungeon = "地下城", Raid = "团队", Elite = "精英", PvP = "PvP" }
 
 local function PfZone(id)
@@ -303,6 +304,17 @@ R.GetQuestLogTitle = function(_, i)
 	if not r then return nil end
 	if r.header then return r.name, 0, nil, 1, nil, nil end
 	local q = r.quest
+	if not q then
+		-- a row neither header nor quest: answered as out of range; the first one is reported
+		if not diagShown and DEFAULT_CHAT_FRAME then
+			diagShown = true
+			local keys = {}
+			if type(r) == "table" then for k in pairs(r) do table.insert(keys, tostring(k)) end end
+			DEFAULT_CHAT_FRAME:AddMessage("AgentCam 诊断: GetQuestLogTitle(" .. tostring(i) .. " " .. type(i) ..
+				") 行=" .. type(r) .. " {" .. table.concat(keys, ",") .. "} 共 " .. table.getn(Quests()) .. " 行")
+		end
+		return nil, 0, nil, nil, nil, nil
+	end
 	local tag = q.tag and q.tag ~= "" and (QUEST_TAGS[q.tag] or Zh(q.tag)) or nil
 	return "[" .. q.level .. "] " .. Zh(q.title), q.level, tag, nil, nil,
 		(q.status == "c" and 1) or (q.status == "f" and -1) or nil
