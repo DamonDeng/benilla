@@ -1,0 +1,21 @@
+crates/benilla-app/src/ui_unit/views.rs
+  s_94d5c8871e28f7::t_cc959a5b448df1 239-240
+crates/benilla-ui/src/script/model.rs
+  s_94d5c8871e28f7::t_cc959a5b448df1 2616,2647
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9783ca05d2a0f303f899b76cde2dd038a469e446",
+  "prompts": {},
+  "sessions": {
+    "s_94d5c8871e28f7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b9f0252-09d2-4a35-b9f8-82191afed9ee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
