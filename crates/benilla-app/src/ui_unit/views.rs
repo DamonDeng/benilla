@@ -236,6 +236,8 @@ impl ViewLog {
 /// begins ([`crate::lanes::span_starts`]), in debug builds.
 #[derive(Resource, Default)]
 pub(crate) struct SpanStart {
+    // Only the debug build's check reads it (`s.epoch == log.epoch`).
+    #[cfg(debug_assertions)]
     epoch: u64,
     mark: usize,
     stores: HashMap<u64, (Option<Entity>, Option<ObjectStore>)>,
