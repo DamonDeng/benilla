@@ -113,7 +113,8 @@ local function Register()
 		table.sort(sh.bags, function(a, b) return a.bag < b.bag or (a.bag == b.bag and a.slot < b.slot) end)
 		sh.t.bags = GetTime()
 	end)
-	-- Q;name;i/n;questId:level:status:title,...  (status c complete, f failed, else in progress)
+	-- Q;name;i/n;questId:level:status:title[:zone:tag],...  (status c complete, f failed, else in
+	-- progress; zone the quest's zone or dungeon name, tag Dungeon / Raid / Elite / PvP, both optional)
 	AgentCamObs_AddHandler("Q", function(f, o)
 		local list = Parts("Q" .. f[2], f[3], f[4])
 		if not list then return end
@@ -123,7 +124,8 @@ local function Register()
 		for _, p in ipairs(list) do
 			local id = Num(p[1])
 			if id > 0 then
-				table.insert(sh.quests, { id = id, level = Num(p[2]), status = p[3] or "", title = p[4] or ("任务 #" .. id) })
+				table.insert(sh.quests, { id = id, level = Num(p[2]), status = p[3] or "", title = p[4] or ("任务 #" .. id),
+					zone = p[5], tag = p[6] })
 				keep[id] = sh.objectives[id]
 			end
 		end

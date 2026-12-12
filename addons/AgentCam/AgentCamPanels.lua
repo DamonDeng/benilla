@@ -5,7 +5,8 @@
 -- straight through when not watching. The panes' actions (abandon, share, track a quest, pick up
 -- or use an item, cast or pick up a spell, abandon a skill, war or inactive on a faction) do
 -- nothing while watching: they would act on the spectator's own character.
--- Other addons read the same answers while watching. Lua 5.0 (1.12): no '#', arg for varargs.
+-- The quest-log answers hold only while the quest log is open; the other panes' hold for every
+-- caller while watching. Lua 5.0 (1.12): no '#', arg for varargs.
 
 local BOOK = "spell" -- BOOKTYPE_SPELL
 local RACES = { "人类", "兽人", "矮人", "暗夜精灵", "亡灵", "牛头人", "侏儒", "巨魔" }
@@ -115,8 +116,68 @@ end
 
 ------------------------------------------------------------------------------- lists the panes page
 
--- The quest log: one header (the agent), then its quests.
-local function Quests() return Sheet().quests or {} end
+-- The quest log, as the stock log groups it: a header per zone (dungeon quests under the
+-- dungeon), zones by name, quests by level then title. A quest's zone and tag are the Q record's
+-- own fields when the server sends them; else the zone is where pfQuest's database puts the
+-- quest's giver, and the quest stays untagged.
+local QUEST_TAGS = { Dungeon = "地下城", Raid = "团队", Elite = "精英", PvP = "PvP" }
+
+local function PfZone(id)
+	local db = pfDB
+	local qd = db and db.quests and db.quests.data and db.quests.data[id]
+	local start = qd and qd.start
+	if not start then return nil end
+	local zone
+	if start.U and start.U[1] then
+		local u = db.units and db.units.data and db.units.data[start.U[1]]
+		zone = u and u.coords and u.coords[1] and u.coords[1][3]
+	elseif start.O and start.O[1] then
+		local o = db.objects and db.objects.data and db.objects.data[start.O[1]]
+		zone = o and o.coords and o.coords[1] and o.coords[1][3]
+	end
+	return zone and db.zones and db.zones.loc and db.zones.loc[zone]
+end
+
+local function Quests()
+	local sh = Sheet()
+	local quests = sh.quests or {}
+	if sh.questRows and sh.questRowsFrom == quests then return sh.questRows end
+	local groups, order = {}, {}
+	for _, q in ipairs(quests) do
+		local zone = (q.zone and q.zone ~= "" and q.zone) or PfZone(q.id) or "其他"
+		zone = Zh(zone)
+		if not groups[zone] then
+			groups[zone] = {}
+			table.insert(order, zone)
+		end
+		table.insert(groups[zone], q)
+	end
+	table.sort(order)
+	local rows = {}
+	for _, zone in ipairs(order) do
+		table.insert(rows, { header = true, name = zone })
+		table.sort(groups[zone], function(a, b)
+			if a.level ~= b.level then return a.level < b.level end
+			return Zh(a.title) < Zh(b.title)
+		end)
+		for _, q in ipairs(groups[zone]) do table.insert(rows, { quest = q }) end
+	end
+	sh.questRows, sh.questRowsFrom = rows, quests
+	return rows
+end
+
+-- An objective's name in Chinese: "Kobold Vermin slain" is the creature's name and 已杀死.
+local function ObjZh(text)
+	local _, _, who = string.find(text or "", "^(.+) slain$")
+	if who then return Zh(who) .. " 已杀死" end
+	return Zh(text)
+end
+
+-- The quest at a log index, nil on a header or out of range.
+local function QuestAt(i)
+	local r = Quests()[i or 0]
+	return r and r.quest
+end
 
 -- The reputation list: each parent faction a header, its children under it; parents by name.
 local function Reps()
@@ -234,40 +295,53 @@ local R = {}
 
 -- quest log
 R.GetNumQuestLogEntries = function()
-	local n = table.getn(Quests())
-	return n + 1, n
+	return table.getn(Quests()), table.getn(Sheet().quests or {})
 end
+-- The level leads the title, "[12] Title"; the tag is the stock "(Dungeon)" slot.
 R.GetQuestLogTitle = function(_, i)
-	if i == 1 then return watchingName .. " 的任务", nil, nil, 1, nil, nil end
-	local q = Quests()[(i or 0) - 1]
-	if not q then return nil end
-	return Zh(q.title), q.level, nil, nil, nil, (q.status == "c" and 1) or (q.status == "f" and -1) or nil
+	local r = Quests()[i or 0]
+	if not r then return nil end
+	if r.header then return r.name, 0, nil, 1, nil, nil end
+	local q = r.quest
+	local tag = q.tag and q.tag ~= "" and (QUEST_TAGS[q.tag] or Zh(q.tag)) or nil
+	return "[" .. q.level .. "] " .. Zh(q.title), q.level, tag, nil, nil,
+		(q.status == "c" and 1) or (q.status == "f" and -1) or nil
+end
+-- A quest's colour is its level against the watched agent's, not the spectator's: the stock
+-- GetDifficultyColor reads UnitLevel("player"), so the level it is given is shifted by the gap.
+R.GetDifficultyColor = function(o, level)
+	local agent = O() and tonumber(O().level)
+	if agent and agent > 0 and level then level = level - agent + UnitLevel("player") end
+	return o(level)
 end
 R.GetQuestLogSelection = function() return questSel end
 R.SelectQuestLogEntry = function(_, i) questSel = i or 0 end
 R.GetNumQuestLeaderBoards = function(_, i)
-	local q = Quests()[((i or questSel) or 0) - 1]
+	local q = QuestAt(i or questSel)
 	return q and table.getn((Sheet().objectives or {})[q.id] or {}) or 0
 end
 R.GetQuestLogLeaderBoard = function(_, j, i)
-	local q = Quests()[((i or questSel) or 0) - 1]
+	local q = QuestAt(i or questSel)
 	local ob = q and ((Sheet().objectives or {})[q.id] or {})[j]
 	if not ob then return nil end
-	local text = Zh(ob.text) .. (ob.need > 0 and (": " .. ob.have .. "/" .. ob.need) or "")
+	local text = ObjZh(ob.text) .. (ob.need > 0 and (": " .. ob.have .. "/" .. ob.need) or "")
 	return text, "item", (ob.need > 0 and ob.have >= ob.need) and 1 or nil
 end
 R.GetQuestLogQuestText = function()
-	local q = Quests()[questSel - 1]
+	local q = QuestAt(questSel)
 	if not q then return "", "" end
 	local lines = {}
 	for _, ob in ipairs((Sheet().objectives or {})[q.id] or {}) do
-		table.insert(lines, Zh(ob.text) .. (ob.need > 0 and (": " .. ob.have .. "/" .. ob.need) or ""))
+		table.insert(lines, ObjZh(ob.text) .. (ob.need > 0 and (": " .. ob.have .. "/" .. ob.need) or ""))
 	end
 	return "（观察中：服务端不发任务描述）", table.concat(lines, "\n")
 end
-R.IsCurrentQuestFailed = function() local q = Quests()[questSel - 1] return q and q.status == "f" or nil end
+R.IsCurrentQuestFailed = function() local q = QuestAt(questSel) return q and q.status == "f" or nil end
 R.GetQuestLogIndexByName = function(_, name)
-	for i, q in ipairs(Quests()) do if Zh(q.title) == name or q.title == name then return i + 1 end end
+	for i, r in ipairs(Quests()) do
+		local q = r.quest
+		if q and (Zh(q.title) == name or q.title == name) then return i end
+	end
 end
 for _, k in ipairs({ "IsQuestWatched", "GetQuestLogPushable", "GetQuestLogTimeLeft", "GetQuestLogItemLink",
 	"GetQuestLogRewardSpell", "GetQuestLogRewardInfo", "GetQuestLogChoiceInfo", "GetQuestIndexForWatch" }) do
@@ -280,6 +354,12 @@ end
 for _, k in ipairs({ "ExpandQuestHeader", "CollapseQuestHeader", "AbandonQuest", "SetAbandonQuest",
 	"QuestLogPushQuest", "AddQuestWatch", "RemoveQuestWatch" }) do
 	R[k] = function() end
+end
+-- The quest-log entries apply only while the quest log is open: other addons (pfQuest's map
+-- nodes and tracker) poll these every second and must keep reading the body's own quests.
+local function QuestLogOpen() return QuestLogFrame and QuestLogFrame:IsVisible() end
+for k, fn in pairs(R) do
+	if type(fn) == "function" then R[k] = { when = QuestLogOpen, fn = fn } end
 end
 
 -- character sheet: the "player" unit's gear and stats (other units pass through)
@@ -507,8 +587,34 @@ local function RunAs(frame, fn)
 end
 local SLOT_BUTTONS = { "Head", "Neck", "Shoulder", "Back", "Chest", "Shirt", "Tabard", "Wrist", "Hands",
 	"Waist", "Legs", "Feet", "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand", "Ranged" }
+-- The quest log's own labels, in Chinese while watching: frame name, the Chinese text, and the
+-- GlobalStrings key the stock XML set it from, which puts it back when watching stops.
+local QUEST_CHROME = {
+	{ "QuestLogTitleText", nil, "QUEST_LOG" },
+	{ "QuestLogFrameAbandonButton", "放弃", "ABANDON_QUEST" },
+	{ "QuestFramePushQuestButton", "共享", "SHARE_QUEST" },
+	{ "QuestLogFrameCancelButton", "关闭", "CLOSE" },
+	{ "QuestLogDescriptionTitle", "描述", "QUEST_DESCRIPTION" },
+	{ "QuestLogRewardTitleText", "奖励", "QUEST_REWARDS" },
+}
+local function QuestChrome()
+	for _, c in ipairs(QUEST_CHROME) do
+		local f = getglobal(c[1])
+		if f and f.SetText then
+			if watchingName then
+				f:SetText(c[2] or (watchingName .. " 的任务日志（观察中）"))
+			elseif getglobal(c[3]) then
+				f:SetText(getglobal(c[3]))
+			end
+		end
+	end
+end
+
 local function Refresh()
-	if QuestLogFrame and QuestLogFrame:IsVisible() and QuestLog_Update then QuestLog_Update() end
+	if QuestLogFrame and QuestLogFrame:IsVisible() and QuestLog_Update then
+		QuestLog_Update()
+	end
+	QuestChrome() -- also when the log is shut, so a stop restores the labels it will open with
 	if PaperDollFrame and PaperDollFrame:IsVisible() then
 		if PaperDollItemSlotButton_Update then
 			for _, s in ipairs(SLOT_BUTTONS) do

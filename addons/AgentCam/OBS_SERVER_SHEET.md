@@ -75,7 +75,7 @@ B;agent;i/n;bag:slot:itemId:count:displayId,...
 ### 3.4 `Q` — 任务日志
 
 ```
-Q;agent;i/n;questId:level:status:title,...
+Q;agent;i/n;questId:level:status:title[:zone:tag],...
 ```
 
 | 字段 | 内容 | 参考（MCP `quest_log`） |
@@ -84,6 +84,11 @@ Q;agent;i/n;questId:level:status:title,...
 | `level` | 任务等级 | `quests[].level` |
 | `status` | `c` 可交，`f` 失败，其他（建议 `i`）进行中 | `quests[].status` |
 | `title` | 任务名，按 `Clean()` 处理 | `quests[].title` |
+| `zone`（可选） | 任务所属区域名（英文，quest_template `ZoneOrSort` 为正时取 AreaTable 名；副本任务取副本名；为负时取 QuestSort 名），按 `Clean()` 处理 | `ZoneOrSort` |
+| `tag`（可选） | `Dungeon` / `Raid` / `Elite` / `PvP`（quest_template `Type` 对应 QuestInfo），普通任务留空 | `Type` |
+
+客户端按 `zone` 分组显示任务日志，`tag` 显示为"（地下城）"等。不发这两个字段时，客户端用 pfQuest 数据库里
+任务发布人所在的区域分组，且不标注地下城。
 
 时机：订阅时；接任务、交任务、放弃、状态变化时。
 
