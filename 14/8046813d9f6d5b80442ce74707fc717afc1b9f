@@ -1,0 +1,25 @@
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_c87c099af8db1a 1054-1061
+addons/BenillaBot/BenillaBotButton.lua
+  s_27472304323c44::t_09d627caa2434a 2-3,7-62,83,124
+addons/BenillaBot/BenillaBot.lua
+  s_27472304323c44::t_c87c099af8db1a 766-767
+addons/BenillaBot/README.md
+  s_27472304323c44::t_4e02301baaa6d6 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "148046813d9f6d5b80442ce74707fc717afc1b9f",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
