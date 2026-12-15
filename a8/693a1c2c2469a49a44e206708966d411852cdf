@@ -1,0 +1,35 @@
+addons/BenillaBot/BenillaBot.toc
+  s_27472304323c44::t_3243682ca6ca4d 10-11
+addons/BenillaBot/BenillaBotDeath.lua
+  s_27472304323c44::t_2bdd488be61335 1-108
+addons/BenillaBot/BenillaBotButton.lua
+  s_27472304323c44::t_421ce1476e3be3 71-72
+  s_27472304323c44::t_4a90ecfe7dfedf 1-70,73-75
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_5ba35f081c5e2c 1014
+  s_27472304323c44::t_4179d380634e0b 935-936,938-939,979,981-983,992-994,1000-1002
+  s_27472304323c44::t_421ce1476e3be3 805,825-826,927-934,937,940-962,965-978,980,984-991,995-999,1003-1013,1015-1025,1048-1055
+  s_27472304323c44::t_05b48329333a4c 963-964
+  s_27472304323c44::t_7762fe4fc7eeca 83-84,386,473-474
+  s_27472304323c44::t_56f2c5fe7c396d 475
+addons/BenillaBot/BenillaBot.lua
+  s_27472304323c44::t_34f8518e910b5e 34-36,538-544,547-550,603-608,645-646,679
+addons/BenillaBot/README.md
+  s_27472304323c44::t_04afce73b3b7d4 55-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a8693a1c2c2469a49a44e206708966d411852cdf",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
