@@ -1,0 +1,35 @@
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_8675e6c26e509a 10,201-202,966-967,978-986,989,991,995-1010
+  s_27472304323c44::t_77fadc08fb5555 1216-1238
+  s_27472304323c44::t_32976e52e764ca 1239-1271
+addons/BenillaBot/BenillaBot.lua
+  s_27472304323c44::t_7f817d60bb6a1e 334-336,341,343-344
+  s_27472304323c44::t_eade21b820a49b 452-472,497,712
+crates/benilla-bot/src/navmesh.rs
+  s_27472304323c44::t_5a5e5a8518a20b 1-122,124-141,168-178
+  s_27472304323c44::t_525470db66fc9a 123
+  s_27472304323c44::t_cefd34bd64a0ab 142-149,154-157,159-167
+  s_27472304323c44::t_c0b8400b92186b 150-153
+  s_27472304323c44::t_492ef2d725be0e 158
+addons/BenillaBot/BenillaBotQuest.lua
+  s_27472304323c44::t_7f817d60bb6a1e 228
+crates/benilla-bot/navserver.py
+  s_27472304323c44::t_2701862b4581a5 5-6,23-27
+  s_27472304323c44::t_83299a62702286 1-4,7-22,28-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f9f111ddffe69dbe48a92abae202e3debfbb7664",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
