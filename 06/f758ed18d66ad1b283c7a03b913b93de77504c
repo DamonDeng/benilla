@@ -1,0 +1,28 @@
+addons/BenillaBot/BenillaBot.lua
+  s_27472304323c44::t_3cc0c8c809972b 148-150,153-156,995
+  s_27472304323c44::t_01d04932e48406 152,850
+crates/benilla-app/src/lib.rs
+  s_27472304323c44::t_3cc0c8c809972b 232-238
+crates/benilla-app/src/player/state.rs
+  s_27472304323c44::t_3cc0c8c809972b 574-578
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_3cc0c8c809972b 151-152,371,375,596,676,1853,1879
+  s_27472304323c44::t_dba345c95dec2a 1608,1643-1648
+  s_27472304323c44::t_2cec46bcee616b 1601,1603-1607,1621-1642,1649-1660
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "06f758ed18d66ad1b283c7a03b913b93de77504c",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
