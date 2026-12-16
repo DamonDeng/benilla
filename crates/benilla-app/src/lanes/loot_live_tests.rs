@@ -1174,3 +1174,141 @@ fn a_failed_auto_shots_release_goes_out_before_its_auto_repeat_stop() {
     assert!(release.is_some() && stop.is_some(), "{sent:?}");
     assert!(release < stop, "{sent:?}");
 }
+
+/// A Copper Vein (type 3, lock 38: Mining) and Mining (2575), whose `OPEN_LOCK` is LockType 3.
+const VEIN: u64 = 0xF110_0000_0000_00B1;
+const MINING: u32 = 2575;
+
+/// The client beside a READY vein with its state machine, casting Mining at it, auto loot `auto`.
+fn mining_the_vein(auto: bool) -> Client {
+    use benilla_protocol::messages::ObjectType;
+    let mut c = client();
+    c.frame(vec![vec![SessionEvent::ObjectCreate {
+        guid: VEIN,
+        kind: EntityKind::GameObject,
+        display_id: None,
+        position: [0.0; 3],
+        orientation: 0.0,
+        scale: 1.0,
+        speeds: None,
+        mover: None,
+        transport_progress: None,
+        transport: None,
+        spline: None,
+        fields: benilla_protocol::ObjectFields::from_pairs(&[
+            (2, 0x21),
+            (3, 1731),
+            (14, 1),
+            (21, 3),
+        ])
+        .into_created(ObjectType::GameObject),
+    }]]);
+    let world = c.app.world_mut();
+    let vein = world.resource::<crate::net::GuidIndex>().0[&VEIN];
+    world
+        .entity_mut(vein)
+        .insert(crate::go_anim::GoAnim::default());
+    world.insert_resource(crate::ui_action::Spells {
+        catalog: benilla_formats::SpellCatalog::from_displays(std::collections::HashMap::from([(
+            MINING,
+            benilla_formats::SpellDisplay {
+                open_lock: Some(benilla_formats::OpenLock {
+                    lock_type: 3,
+                    effect: 0,
+                }),
+                ..Default::default()
+            },
+        )])),
+        ..crate::ui_action::Spells::empty_for_tests()
+    });
+    world.resource_mut::<crate::ui_loot::AutoLootByte>().0 = auto;
+    let me = world.resource::<crate::net::GuidIndex>().0[&ME];
+    world.entity_mut(me).insert(crate::creature_anim::Precast {
+        spell_id: MINING,
+        busy: true,
+    });
+    c.frame(vec![]);
+    assert_eq!(
+        vein_state(&mut c),
+        benilla_formats::GO_STATE_READY,
+        "seeded READY"
+    );
+    c.seen();
+    c.sent();
+    c
+}
+
+/// The vein's stored state, what the lock chain reads (`go+0x27c`).
+fn vein_state(c: &mut Client) -> u32 {
+    let world = c.app.world_mut();
+    let e = world.resource::<crate::net::GuidIndex>().0[&VEIN];
+    let anim = world.get::<crate::go_anim::GoAnim>(e);
+    let store = world.get::<crate::net::ObjectStore>(e).unwrap();
+    crate::go_anim::go_state(anim, store)
+}
+
+/// Our gather's GO on the vein and its loot window, as vmangos sends them in one batch.
+fn gathered(rows: &[u32]) -> Vec<SessionEvent> {
+    let mut go = our_go(MINING, vec![]);
+    if let SessionEvent::SpellGo { go_target, .. } = &mut go {
+        *go_target = Some(VEIN);
+    }
+    let mut r = response(VEIN, 0, rows);
+    if let SessionEvent::LootResponse { loot_type, .. } = &mut r {
+        // vmangos/cmangos send a chest's loot as CLIENT_LOOT_PICKPOCKETING
+        *loot_type = benilla_protocol::messages::loot_type::PICKPOCKETING;
+    }
+    vec![go, r]
+}
+
+/// After a gather the vein is READY again once the window is gone, however the window went: a
+/// server that keeps the node READY sends no state, so a lid the client opened and never closed
+/// leaves it refusing the next gather with "Requires Mining" (lock slot Action 0 needs READY).
+#[test]
+fn a_gathered_vein_is_ready_again_after_its_loot_window() {
+    /// A case: what it is, auto loot on, and how the gather's window goes.
+    type Case = (&'static str, bool, fn(&mut Client));
+    let cases: [Case; 4] = [
+        ("auto loot, removals and release a frame later", true, |c| {
+            c.frame(vec![gathered(&[2770])]);
+            c.frame(vec![vec![
+                SessionEvent::LootRemoved { slot: 0 },
+                SessionEvent::LootReleaseResponse {
+                    guid: VEIN,
+                    result: 1,
+                },
+            ]]);
+        }),
+        ("auto loot, everything in one frame", true, |c| {
+            let mut all = gathered(&[2770]);
+            all.push(SessionEvent::LootRemoved { slot: 0 });
+            all.push(SessionEvent::LootReleaseResponse {
+                guid: VEIN,
+                result: 1,
+            });
+            c.frame(vec![all]);
+        }),
+        ("empty loot, auto loot", true, |c| {
+            c.frame(vec![gathered(&[])]);
+        }),
+        ("manual, the window closed by the player", false, |c| {
+            c.frame(vec![gathered(&[2770])]);
+            c.frame(vec![]);
+            c.eval::<()>(true, "CloseLoot()");
+            c.frame(vec![]);
+        }),
+    ];
+    let mut bad = Vec::new();
+    for (what, auto, run) in cases {
+        let mut c = mining_the_vein(auto);
+        run(&mut c);
+        c.frame(vec![]);
+        c.frame(vec![]);
+        let src = c.app.world().resource::<LootState>().source();
+        let st = vein_state(&mut c);
+        if st != benilla_formats::GO_STATE_READY || src.is_some() {
+            bad.push(format!("{what}: state {st}, source {src:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

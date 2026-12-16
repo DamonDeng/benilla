@@ -431,18 +431,26 @@ fn custom_anim_id(anim_id: u32) -> Option<u16> {
 
 /// Caller 3, the loot release: the client drops the state to READY as it sends
 /// `CMSG_LOOT_RELEASE`, with no server round-trip, on any close of the loot source.
+///
+/// Every source a response opened since the last frame counts, not only the one open at the frame's
+/// edges: an auto-looted or empty vein opens and closes inside one frame, and a lid left ACTIVE
+/// makes the lock chain skip every slot (Action 0 needs READY) and say "Requires Mining" until
+/// the server sends the node's state, which a server that keeps a looted node READY never does.
 fn close_go_lid(
     loot: Res<crate::ui_loot::LootState>,
     index: Res<GuidIndex>,
     mut gos: Query<&mut GoAnim>,
     mut last_source: Local<Option<u64>>,
+    mut seen: Local<u64>,
 ) {
     let current = loot.source();
-    if *last_source == current {
-        return;
-    }
-    if let Some(closed) = *last_source {
-        if let Some(&e) = index.0.get(&closed) {
+    let (mut closed, latest) = loot.opened_after(*seen);
+    *seen = latest;
+    closed.extend(*last_source);
+    closed.retain(|&g| Some(g) != current);
+    closed.dedup();
+    for g in closed {
+        if let Some(&e) = index.0.get(&g) {
             if let Ok(mut anim) = gos.get_mut(e) {
                 anim.state = Some(GO_STATE_READY);
             }
@@ -779,7 +787,10 @@ pub(crate) fn plugin(app: &mut App) {
                     seed_wire_go_state,
                     open_go_lid,
                     // After the selection writers, whose teardown can close the loot.
-                    close_go_lid.after(crate::target::TargetUpdate),
+                    // After the open, so a window opened and closed in one frame ends READY.
+                    close_go_lid
+                        .after(crate::target::TargetUpdate)
+                        .after(open_go_lid),
                     // Clears `shown` from last frame's finished flags before the drive, so the
                     // re-arm lands one frame after the window end, as in the reference.
                     retire_transient_anim,

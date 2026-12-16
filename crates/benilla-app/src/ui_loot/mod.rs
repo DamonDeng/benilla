@@ -375,9 +375,32 @@ pub(crate) struct LootState {
     /// session: its release and latch went at that packet, its signals are queued behind
     /// ([`LootState::take_queued_close`]).
     closed_since: Option<u64>,
+    /// Every source a response opened since the chest lid watcher last looked
+    /// ([`crate::go_anim`]'s `close_go_lid`), so a window opened and closed inside one frame (an
+    /// auto-looted or empty vein) still drops its lid to READY, as the reference's release does
+    /// at the send (`0x48f311`). Watching [`Self::source`] once a frame misses such a window.
+    /// Read-only for the watcher: the last [`OPENED_KEPT`] opens, each with its number, and the
+    /// last number given; the watcher keeps the number it read up to.
+    opened_since_look: std::collections::VecDeque<(u64, u64)>,
+    opened_seq: u64,
 }
 
+/// How many recent opens [`LootState::opened_after`] keeps; one frame never opens this many.
+const OPENED_KEPT: usize = 32;
+
 impl LootState {
+    /// The sources opened after open number `seen`, and the last number given
+    /// ([`Self::opened_since_look`]).
+    pub(crate) fn opened_after(&self, seen: u64) -> (Vec<u64>, u64) {
+        let sources = self
+            .opened_since_look
+            .iter()
+            .filter(|&&(n, _)| n > seen)
+            .map(|&(_, g)| g)
+            .collect();
+        (sources, self.opened_seq)
+    }
+
     /// The copier (`0x4c1cb0`) at a response: it ends the session in progress, then fills the
     /// window; quest items ride the same rows at `slot = items.len() + i`.
     pub(crate) fn open(&mut self, source: u64, loot_type: u8, gold: u32, items: Vec<LootItem>) {
@@ -398,6 +421,11 @@ impl LootState {
             copier_due: self.copier_due,
             open: self.window.source.is_some(),
         };
+        self.opened_seq += 1;
+        self.opened_since_look.push_back((self.opened_seq, source));
+        if self.opened_since_look.len() > OPENED_KEPT {
+            self.opened_since_look.pop_front();
+        }
         self.window = Window {
             source: Some(source),
             gold,
