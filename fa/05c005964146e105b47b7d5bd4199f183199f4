@@ -1,0 +1,32 @@
+addons/BenillaBot/BenillaBot.lua
+  s_27472304323c44::t_8e45751fd0d05a 176-178,183-188,213-219
+  s_27472304323c44::t_15184023174f2e 147,271-272,274
+crates/benilla-app/src/player.rs
+  s_27472304323c44::t_391d71121524a0 568
+  s_27472304323c44::t_37e5815e626fe0 370,527,561-567,569-581
+  s_27472304323c44::t_ae0555143f36dd 582
+crates/benilla-app/src/lib.rs
+  s_27472304323c44::t_37e5815e626fe0 215
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_8e45751fd0d05a 881-884
+  s_27472304323c44::t_95af61dc25ab3b 189-191,382-391,407,878-880,885
+  s_27472304323c44::t_48aca61226c4da 1589,1591,1637-1638,2676
+  s_27472304323c44::t_15184023174f2e 1893-1897,2675
+  s_27472304323c44::t_70a34722019ad7 886-888
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fa05c005964146e105b47b7d5bd4199f183199f4",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
