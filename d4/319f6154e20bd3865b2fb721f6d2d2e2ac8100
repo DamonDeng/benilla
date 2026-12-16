@@ -1,0 +1,19 @@
+crates/benilla-bot/navserver.py
+  s_27472304323c44::t_0cbb4a7e48b5f0 14-62,93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d4319f6154e20bd3865b2fb721f6d2d2e2ac8100",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
