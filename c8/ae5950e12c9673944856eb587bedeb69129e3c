@@ -1,0 +1,29 @@
+crates/benilla-app/src/player/state.rs
+  s_27472304323c44::t_36fabc628a6a27 569-573
+crates/benilla-app/src/lib.rs
+  s_27472304323c44::t_36fabc628a6a27 224-231
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_36fabc628a6a27 149-150,368,371,591,670,1801,1826
+  s_27472304323c44::t_0d8be59c05bb48 2563-2640,2645-2665
+  s_27472304323c44::t_69602d449394f7 1229-1230
+  s_27472304323c44::t_2972fe0a90db7e 2641-2644,2921-2930
+  s_27472304323c44::t_2b7c07d746a55c 274-278
+addons/BenillaBot/BenillaBot.lua
+  s_27472304323c44::t_db06f98a7b1899 77,125-128,130,132,195-199,267-296,413,714-716,836-837
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8ae5950e12c9673944856eb587bedeb69129e3c",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
