@@ -1,0 +1,22 @@
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_9319ba0d8f3051 997,1026-1037,1046-1047,1070-1074
+  s_27472304323c44::t_53eeb2550f6d59 1125-1131
+crates/benilla-bot/src/navgrid.rs
+  s_27472304323c44::t_9319ba0d8f3051 223-231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7408a736d7509749bb61a881be0ee05d8aae3129",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
