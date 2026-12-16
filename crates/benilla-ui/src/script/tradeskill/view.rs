@@ -300,9 +300,12 @@ pub(crate) fn recipe_at(model: &Model, index: usize) -> Option<&TradeSkillRecipe
 }
 
 /// `GetFirstTradeSkill` (`0x5001c0`): the first displayed row with a spell id above 0, as an
-/// index, 0 when none (`0x5001d5`-`0x5001f6`).
+/// index, 0 when none (`0x5001d5`-`0x5001f6`). The walk stops at the rows held: a build that left
+/// at its pending exit holds fewer rows than the displayed count the last sort left, which the
+/// reference walks into stale memory.
 pub(super) fn first_recipe_index(model: &Model) -> u32 {
-    rows(model)[..num_rows(model)]
+    let rows = rows(model);
+    rows[..num_rows(model).min(rows.len())]
         .iter()
         .position(|r| matches!(r, Row::Entry(_)))
         .map_or(0, |p| (p + 1) as u32)

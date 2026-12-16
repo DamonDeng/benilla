@@ -1540,6 +1540,22 @@ fn a_rebuild_with_a_product_in_flight_signals_nothing() {
     assert_eq!(s.eval::<i64>("return N").unwrap(), 1);
 }
 
+/// A push with a product in flight leaves the build at its pending exit holding only the
+/// recipes, fewer rows than the displayed count the last sort left; `GetFirstTradeSkill` walks
+/// the rows held and does not run past them.
+#[test]
+fn the_first_recipe_stops_at_the_rows_a_pending_build_holds() {
+    let mut s = UiScript::new().unwrap();
+    s.keep_calls();
+    s.set_trade_skill(Some(state()));
+    assert_eq!(s.eval::<i64>("return GetNumTradeSkills()").unwrap(), 10);
+    let mut st = two_recipe_state();
+    st.recipes[1].icon_pending = Some(st.recipes[1].product_item);
+    s.set_trade_skill(Some(st));
+    assert_eq!(s.model_ref().trade_skill_rows.len(), 2);
+    assert_eq!(s.eval::<i64>("return GetFirstTradeSkill()").unwrap(), 1);
+}
+
 /// A rebuild with flag 1 resets the subclass and fold masks first (`0x4fcae2`, `0x4fcae8`) and
 /// restores the saved flags only past the pending exit (`0x4fcf3a`), so with a product in flight
 /// the folds and the filters are lost.
