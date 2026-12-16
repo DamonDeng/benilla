@@ -1,0 +1,21 @@
+crates/benilla-ui/src/script/tradeskill/tests.rs
+  s_27472304323c44::t_d8547f0a105c69 1543-1558
+crates/benilla-ui/src/script/tradeskill/view.rs
+  s_27472304323c44::t_d8547f0a105c69 303-305,307-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "13451769e2392efbf658c2008e5801eb63b2a4af",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
