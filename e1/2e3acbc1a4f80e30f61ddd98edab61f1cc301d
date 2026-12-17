@@ -1,0 +1,21 @@
+addons/BenillaBot/BenillaBotButton.lua
+  s_27472304323c44::t_89397344fc58a1 47-49,52-53,56,58-91,94-95,97,99,103-104,141,205
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_12f3a2e65c5482 1918-1927
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e12e3acbc1a4f80e30f61ddd98edab61f1cc301d",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
