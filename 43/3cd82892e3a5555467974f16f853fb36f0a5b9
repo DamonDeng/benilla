@@ -1,0 +1,54 @@
+addons/BenillaBot/BenillaBotFish.lua
+  s_27472304323c44::t_1a55c7d8c4a922 1-94
+crates/benilla-app/src/net/objects.rs
+  s_27472304323c44::t_dc3b4144c98a93 56,822-834,838
+addons/BenillaBot/BenillaBot.toc
+  s_27472304323c44::t_1a55c7d8c4a922 12
+crates/benilla-app/src/net.rs
+  s_27472304323c44::t_8bc76684a3638c 33
+addons/BenillaBot/BenillaBot.lua
+  s_27472304323c44::t_1a55c7d8c4a922 336-337,687
+  s_27472304323c44::t_ecad53a0809f54 487-488,491,592-593,595,599-616,677,815,864-866,869-878,880,956-966,1043,1045,1051,1064-1096,1108,1111-1114,1116-1119,1167,1174
+  s_27472304323c44::t_8520bfe5d8c643 19-20,490,492,1175
+  s_27472304323c44::t_f2740312b02bdd 9-17
+addons/BenillaBot/BenillaBotQuest.lua
+  s_27472304323c44::t_2b0d009e4d5990 299
+crates/benilla-bot/src/lib.rs
+  s_27472304323c44::t_8bc76684a3638c 450,2048-2052,2072-2076
+  s_27472304323c44::t_3872c48414a281 1905-1907,1909-1912,1914,1916-2047,2053-2071
+  s_27472304323c44::t_e98bf3db0ea18f 2110-2112
+  s_27472304323c44::t_8c411126767d39 1899-1904
+  s_27472304323c44::t_949aaf7d6085f6 138-146,201-207,391-392,397-449,451-467,496-497,633-637,761-772,985-990
+  s_27472304323c44::t_ad1a287ab67bbc 1913
+  s_27472304323c44::t_fe4613614efa10 991-993,2109
+addons/BenillaBot/BenillaBotSupplies.lua
+  s_27472304323c44::t_fb078e2810d7cd 106-149
+addons/BenillaBot/BenillaBotButton.lua
+  s_27472304323c44::t_df8496c053a0ec 76,78-110,112-162,166-205,207-210,213,276
+  s_27472304323c44::t_8520bfe5d8c643 111,163-165
+  s_27472304323c44::t_a71cab31f3e338 2-3,7,19-42,44-75
+  s_27472304323c44::t_27c7a242141f92 77
+addons/BenillaBot/BenillaBotMine.lua
+  s_27472304323c44::t_3203e9f1e3bcbd 1-3,36-70,72,75-92,96,100,105-107,120-135,152-153,167,171,174-177,197
+crates/benilla-app/src/go_templates.rs
+  s_27472304323c44::t_dc3b4144c98a93 578-616
+crates/benilla-app/src/lib.rs
+  s_27472304323c44::t_2f169c2d61820b 215
+  s_27472304323c44::t_dc3b4144c98a93 214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "433cd82892e3a5555467974f16f853fb36f0a5b9",
+  "prompts": {},
+  "sessions": {
+    "s_27472304323c44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f40474df-c4c9-498a-8347-e5e11f0e0e3d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "linyesh <linyesh@amazon.com>"
+    }
+  }
+}
