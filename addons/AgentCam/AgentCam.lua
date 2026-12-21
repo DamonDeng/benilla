@@ -249,14 +249,18 @@ function AgentCam_State()
 end
 
 -- Back to the body keeps the spectator hidden: GM mode on and invisible, asked again with the
--- .unwatch and checked once more a moment later, as the server's replies may lag the release.
-local keepHiddenAt -- GetTime() at which to check the two states again, or nil
+-- .unwatch and again 2, 5 and 10 s on. The server takes the body's faction template off GM's 35
+-- a moment after the .unwatch with no "GM mode is OFF" line (OBS_SERVER_WATCH.md, W8); a switch
+-- is covered by the next .watch putting 35 back, a return to the body by nothing but these.
+local KEEP_HIDDEN = { 2, 5, 10 }
+local keepHidden -- GetTime() of each resend still due, or nil
 function AgentCam_Reset()
 	if Off() then return end
 	Release()
 	Cmd(".gm on")
 	Cmd(".gm visible off")
-	keepHiddenAt = GetTime() + 2
+	keepHidden = {}
+	for _, s in ipairs(KEEP_HIDDEN) do table.insert(keepHidden, GetTime() + s) end
 	current = nil
 	UpdateButtons()
 	Print("已返回自己的视角")
@@ -757,9 +761,10 @@ local function OnUpdate()
 	if db.auto then TickAuto() end
 	TickResubscribe(arg1)
 	TickSwitch()
-	if keepHiddenAt and GetTime() >= keepHiddenAt then
-		keepHiddenAt = nil
-		if gmOn == false or invisible == false then
+	-- Unconditional: gmOn reads "on" throughout, the server never saying otherwise.
+	if keepHidden and keepHidden[1] and GetTime() >= keepHidden[1] then
+		table.remove(keepHidden, 1)
+		if active ~= "watch" then
 			Cmd(".gm on")
 			Cmd(".gm visible off")
 		end
