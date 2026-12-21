@@ -52,6 +52,7 @@ fn a_spell_with_no_record_writes_no_line() {
         net: None,
         ranges: &ranges,
         periodic: true,
+        far_sight: None,
     };
     assert_eq!(ctx.spell_name(133).as_deref(), Some("Fireball"));
     assert_eq!(ctx.spell_name(24_000), None, "a server-only spell");
@@ -348,6 +349,7 @@ mod emitters {
                 net: None,
                 ranges: &ranges,
                 periodic: true,
+                far_sight: None,
             };
             let mut log = log;
             let _ = emit(&ctx, &self.stores, poses, &mut log);

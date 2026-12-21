@@ -52,6 +52,9 @@ pub(crate) struct ChatCtx<'a> {
     /// `CombatLogPeriodicSpells`, for its two chat-only read sites; the whole-packet gate is in
     /// the `PeriodicAuraLog` handler.
     pub periodic: bool,
+    /// The far-sight latch, whose object the range gate measures from
+    /// ([`combat::range_origin`]); absent in a harness, which measures from our player.
+    pub far_sight: Option<&'a crate::player::FarSight>,
 }
 
 impl ChatCtx<'_> {
@@ -86,7 +89,7 @@ impl ChatCtx<'_> {
         combat::in_range(
             guid,
             self.ranges.class(class),
-            self.self_guid,
+            combat::range_origin(self.self_guid, self.far_sight),
             self.index,
             poses,
         )

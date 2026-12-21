@@ -547,6 +547,61 @@ fn a_set_cvar_moves_the_range_the_gate_compares_against() {
     assert_eq!(r.class(C::Me), 100_000.0);
 }
 
+/// While far sight follows an object (a `.watch` spectator), the range gate measures from that
+/// object, where the camera and the nameplates are, not from the body left behind (#220); with
+/// no far sight, or no latch at all, it measures from our player.
+#[test]
+fn the_range_gate_measures_from_the_far_sight_object() {
+    const ME: u64 = 1;
+    const WATCHED: u64 = 2;
+    const MOB: u64 = 3;
+    struct At(std::collections::HashMap<Entity, Vec3>);
+    impl Poses for At {
+        fn pose(&self, entity: Entity) -> Option<Vec3> {
+            self.0.get(&entity).copied()
+        }
+    }
+    let mut world = World::new();
+    let mut index = GuidIndex::default();
+    let mut at = At(Default::default());
+    for (guid, pos) in [
+        (ME, Vec3::ZERO),
+        (WATCHED, Vec3::new(500.0, 0.0, 0.0)),
+        (MOB, Vec3::new(510.0, 0.0, 0.0)),
+    ] {
+        let e = world.spawn_empty().id();
+        index.0.insert(guid, e);
+        at.0.insert(e, pos);
+    }
+    let me = SelfGuid(Some(ME));
+    let (tx, _rx) = crossbeam_channel::unbounded();
+    let net = crate::net::NetCommands(tx);
+    let far_sight = crate::player::FarSight::default();
+    let gate = |fs: Option<&crate::player::FarSight>| {
+        in_range(MOB, 30.0, range_origin(&me, fs), &index, &at)
+    };
+
+    assert!(
+        !gate(None),
+        "no latch: measured from the body, 510 yards off"
+    );
+    assert!(!gate(Some(&far_sight)), "far sight off: still the body");
+
+    far_sight.start(Some(WATCHED), |g| index.0.contains_key(&g), &net);
+    assert_eq!(range_origin(&me, Some(&far_sight)), Some(WATCHED));
+    assert!(
+        gate(Some(&far_sight)),
+        "watching: 10 yards from the watched unit"
+    );
+    assert!(
+        !in_range(ME, 30.0, range_origin(&me, Some(&far_sight)), &index, &at),
+        "the body is now the far endpoint"
+    );
+
+    far_sight.end(None, |g| index.0.contains_key(&g), &net);
+    assert!(!gate(Some(&far_sight)), "far sight ended: back to the body");
+}
+
 // ── the unit classifier, `0x5efea0` ─────────────────────────────────────────────────────────
 
 impl Stores for std::collections::HashMap<Entity, ObjectStore> {

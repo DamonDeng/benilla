@@ -62,6 +62,8 @@ pub(crate) struct Ctx<'w> {
     periodic: Res<'w, LogPeriodicSpells>,
     /// The wire an item line's lookup asks on.
     net: Option<Res<'w, crate::net::NetCommands>>,
+    /// The far-sight latch the range gate measures from.
+    far_sight: Option<Res<'w, crate::player::FarSight>>,
 }
 
 impl Ctx<'_> {
@@ -81,6 +83,7 @@ impl Ctx<'_> {
             net: self.net.as_deref(),
             ranges: &self.ranges,
             periodic: self.periodic.0,
+            far_sight: self.far_sight.as_deref(),
         }
     }
 }

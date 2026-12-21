@@ -78,14 +78,27 @@ impl Poses for Query<'_, '_, &Transform> {
     }
 }
 
+/// Where the range gate measures from: the far-sight object the camera follows while there is one
+/// (a `.watch` spectator, Mind Control), else our own player. Far sight moves only the eye
+/// ([`crate::player::FarSight`]), so measured from the body a watched fight far from it logged
+/// nothing while its nameplates, which follow the camera, showed (#220).
+pub(crate) fn range_origin(
+    self_guid: &SelfGuid,
+    far_sight: Option<&crate::player::FarSight>,
+) -> Option<u64> {
+    far_sight
+        .and_then(crate::player::FarSight::camera)
+        .or(self_guid.0)
+}
+
 /// One endpoint's half of the reference's display-range gate (`0x626630`, ranges from `0x626810`):
-/// the squared 3-D distance from the active player, strictly below `range` squared, so the
-/// boundary and a NaN are out. `100000.0` always passes and `0.0` always refuses; an endpoint with
-/// no pose to measure counts as in range.
+/// the squared 3-D distance from `origin` ([`range_origin`]), strictly below `range` squared, so
+/// the boundary and a NaN are out. `100000.0` always passes and `0.0` always refuses; an endpoint
+/// with no pose to measure counts as in range.
 pub(crate) fn in_range(
     guid: u64,
     range: f32,
-    self_guid: &SelfGuid,
+    origin: Option<u64>,
     index: &GuidIndex,
     poses: &impl Poses,
 ) -> bool {
@@ -96,7 +109,7 @@ pub(crate) fn in_range(
         return false;
     }
     let pose = |g: u64| index.0.get(&g).copied().and_then(|e| poses.pose(e));
-    let (Some(me), Some(them)) = (self_guid.0.and_then(pose), pose(guid)) else {
+    let (Some(me), Some(them)) = (origin.and_then(pose), pose(guid)) else {
         return true;
     };
     me.distance_squared(them) < range * range

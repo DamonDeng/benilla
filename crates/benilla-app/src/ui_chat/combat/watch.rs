@@ -8,8 +8,8 @@
 use bevy::prelude::*;
 
 use super::{
-    aura_gone_kind, classify, death_kind, in_range, periodic_kind, CombatLogRanges, Family, Fills,
-    LineWord, Named, PendingCombat, UnitClass, Variant,
+    aura_gone_kind, classify, death_kind, in_range, periodic_kind, range_origin, CombatLogRanges,
+    Family, Fills, LineWord, Named, PendingCombat, UnitClass, Variant,
 };
 use crate::net::{AuraFieldsChanged, FieldChanged, GuidIndex, ObjectStore, Reputations, SelfGuid};
 use crate::target::ring::Factions;
@@ -29,6 +29,9 @@ pub(crate) struct WatchCtx<'w> {
     pub names: Option<Res<'w, crate::names::NameCache>>,
     /// The live display ranges: the reference's `0x8629e0` table plus `CombatDeathLogRange`.
     pub ranges: Res<'w, CombatLogRanges>,
+    /// The far-sight latch, whose object the range gate measures from ([`super::range_origin`]);
+    /// absent in a harness, which measures from our player.
+    pub far_sight: Option<Res<'w, crate::player::FarSight>>,
 }
 
 impl WatchCtx<'_> {
@@ -57,7 +60,8 @@ impl WatchCtx<'_> {
     /// The death line passes `CombatDeathLogRange`, which `0x62c160` reads at `0x62c19c`; the aura
     /// lines pass their class's range.
     fn in_range(&self, guid: u64, range: f32, poses: &Query<&Transform>) -> bool {
-        in_range(guid, range, &self.self_guid, &self.index, poses)
+        let origin = range_origin(&self.self_guid, self.far_sight.as_deref());
+        in_range(guid, range, origin, &self.index, poses)
     }
 }
 
